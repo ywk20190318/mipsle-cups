@@ -119,7 +119,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/sdk"
-          make package/hp1010-driver/compile V=s -j2
+          make package/hp1010/compile V=s -j2
 
       - name: Collect package artifacts
         shell: bash
