@@ -1,0 +1,48 @@
+# Bring-up and validation
+
+## Current implementation
+
+- CUPS 2.2.12 server package for OpenWrt.
+- USB printing backend via libusb.
+- HP LaserJet 1010 PPD and a Ghostscript `pxlmono` compatibility filter.
+- A binary stream filter that inserts the eight-byte session sequence documented by the Foomatic `pxl1010` recipe.
+- Avahi DNS-SD service advertisement for the CUPS queue.
+
+## Required runtime components
+
+The HP1010 filter calls `/usr/bin/gs`. Install a MIPSLE Ghostscript build that includes
+the `pxlmono` device before creating the queue. This repository does not yet
+ship a verified Ghostscript package; the CI package build currently validates CUPS
+and the HP1010 filter package independently. Do not treat a successful package build
+as proof of printing compatibility.
+
+The OpenPrinting pxl1010 recipe documents the insertion sequence
+`c2 11 20 70 68 f8 91 46` after the PCL-XL BeginSession marker. The filter
+fails closed if the expected header is not found; it does not silently send an
+unpatched stream.
+
+## Router setup
+
+1. Install the generated CUPS and `hp1010-driver` packages and their dependencies.
+2. Install/enable Avahi (`avahi-daemon`) from the matching OpenWrt 25.12.5 package feed.
+3. Connect the printer directly to the router USB port and verify `dmesg` and `lpinfo -v`.
+4. Run `/root/install-hp1010.sh` as root.
+5. Confirm the queue with `lpstat -t` and print a one-page PDF test file.
+6. Confirm the service is visible from Android on the same LAN. Try the Android system print service / Mopria service and select the shared queue.
+
+## Network and security
+
+CUPS listens on TCP 631 and the supplied configuration limits requests to local
+networks (`@LOCAL`). Do not forward TCP 631 from the WAN. Use the OpenWrt
+firewall to allow TCP 631 only from the LAN zone. Avahi must be enabled on the
+LAN interface for mDNS discovery.
+
+## Hardware acceptance checklist
+
+- [ ] USB device enumerates reliably after router reboot.
+- [ ] `lpinfo -v` shows the printer URI.
+- [ ] CUPS queue stays enabled after reboot.
+- [ ] A one-page PDF prints without `Unsupported Personality: PCL`.
+- [ ] Multiple-page PDF prints fully.
+- [ ] Android discovers the queue through mDNS and prints a PDF.
+- [ ] Router memory use and spool cleanup are acceptable.
