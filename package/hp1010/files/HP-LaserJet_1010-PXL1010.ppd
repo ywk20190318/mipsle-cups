@@ -1,0 +1,45 @@
+*PPD-Adobe: "4.3"
+*% HP LaserJet 1010 - Ghostscript pxlmono plus PXL1010 session fix
+*FormatVersion: "4.3"
+*FileVersion: "1.0"
+*LanguageVersion: English
+*LanguageEncoding: ISOLatin1
+*PCFileName: "HP1010PX.PPD"
+*Manufacturer: "HP"
+*Product: "(HP LaserJet 1010)"
+*ModelName: "HP LaserJet 1010 (PXL1010)"
+*NickName: "HP LaserJet 1010 - PXL1010"
+*ShortNickName: "HP LaserJet 1010"
+*ColorDevice: False
+*DefaultColorSpace: Gray
+* cupsVersion: 2.2
+*LanguageLevel: "3"
+*PSVersion: "(3010.000) 0"
+*FileSystem: False
+*Throughput: "12"
+*LandscapeOrientation: Plus90
+*TTRasterizer: Type42
+*1284DeviceID: "MFG:HP;MDL:LaserJet 1010;CMD:PCLXL;"
+*DefaultPageSize: A4
+*DefaultResolution: 600dpi
+*Resolution 600dpi: ""
+*OpenUI *PageSize/Media Size: PickOne
+*OrderDependency: 10 AnySetup *PageSize
+*DefaultPageSize: A4
+*PageSize A4: "<</PageSize[595 842]>>setpagedevice"
+*PageSize Letter: "<</PageSize[612 792]>>setpagedevice"
+*CloseUI: *PageSize
+*OpenUI *PageRegion/Media Region: PickOne
+*OrderDependency: 10 AnySetup *PageRegion
+*DefaultPageRegion: A4
+*PageRegion A4: "<</PageSize[595 842]>>setpagedevice"
+*PageRegion Letter: "<</PageSize[612 792]>>setpagedevice"
+*CloseUI: *PageRegion
+*DefaultImageableArea: A4
+*ImageableArea A4: "12 12 583 830"
+*ImageableArea Letter: "12 12 600 780"
+*DefaultPaperDimension: A4
+*PaperDimension A4: "595 842"
+*PaperDimension Letter: "612 792"
+*cupsFilter: "application/pdf 0 hp1010-filter"
+*cupsFilter: "application/postscript 0 hp1010-filter"
