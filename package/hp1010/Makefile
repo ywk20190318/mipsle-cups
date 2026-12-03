@@ -12,7 +12,7 @@ define Package/hp1010-driver
   CATEGORY:=Utilities
   SUBMENU:=Printing
   TITLE:=HP LaserJet 1010 PXL compatibility filter
-  DEPENDS:=+cups +ghostscript
+  DEPENDS:=+cups +ghostscript +avahi-daemon
 endef
 
 define Package/hp1010-driver/description
