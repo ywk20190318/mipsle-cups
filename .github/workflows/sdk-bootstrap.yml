@@ -83,9 +83,10 @@ jobs:
         run: |
           set -euo pipefail
           SDK="$RUNNER_TEMP/sdk"
-          mkdir -p "$SDK/package/cups" "$SDK/package/hp1010"
+          mkdir -p "$SDK/package/cups" "$SDK/package/hp1010" "$SDK/package/ghostscript"
           cp -a package/cups/. "$SDK/package/cups/"
           cp -a package/hp1010/. "$SDK/package/hp1010/"
+          cp -a package/ghostscript/. "$SDK/package/ghostscript/"
           chmod +x "$SDK/package/cups/files/cupsd.init"
           chmod +x "$SDK/package/hp1010/files/hp1010-filter" "$SDK/package/hp1010/files/install-hp1010.sh"
 
@@ -107,7 +108,7 @@ jobs:
           print('PXL1010 stream injector test: PASS')
           PY
 
-      - name: Build CUPS server package
+      - name: Build Ghostscript package\n        shell: bash\n        run: |\n          set -euo pipefail\n          cd "$RUNNER_TEMP/sdk"\n          make package/ghostscript/compile V=s -j2\n\n      - name: Build CUPS server package
         shell: bash
         run: |
           set -euo pipefail
@@ -127,10 +128,10 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           mkdir -p "$OUT"
-          find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups_*.ipk' -o -name 'hp1010-driver_*.ipk' \) -exec cp -v {} "$OUT/" \;
+          find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups_*.ipk' -o -name 'hp1010-driver_*.ipk' -o -name 'ghostscript_*.ipk' \) -exec cp -v {} "$OUT/" \;
           COUNT="$(find "$OUT" -maxdepth 1 -name '*.ipk' | wc -l)"
-          if [ "$COUNT" -ne 2 ]; then
-            echo "::error::Expected 2 package artifacts, found $COUNT"
+          if [ "$COUNT" -ne 3 ]; then
+            echo "::error::Expected 3 package artifacts, found $COUNT"
             find "$RUNNER_TEMP/sdk/bin/packages" -type f -name '*.ipk' | sort
             exit 1
           fi
