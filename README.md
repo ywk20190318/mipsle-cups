@@ -35,7 +35,7 @@ The filter fails closed if it cannot find the expected PCL-XL header. Do not sub
 ## Router setup (after Ghostscript is available)
 
 1. Install the generated CUPS and HP1010 driver packages and their runtime dependencies.
-2. Install Avahi from the matching OpenWrt 25.12.5 package repository; copy `cups.service` to `/etc/avahi/services/`.
+2. The HP1010 package pulls in Avahi and installs its DNS-SD service record under `/etc/avahi/services/`.
 3. Connect the printer directly over USB and confirm it appears in `lpinfo -v`.
 4. Run `/usr/sbin/install-hp1010.sh` as root.
 5. Print a one-page PDF, then a multi-page PDF. Check that the printer does not report `Unsupported Personality: PCL`.
