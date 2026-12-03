@@ -31,6 +31,9 @@ define Package/hp1010-driver/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/pxl1010-inject $(1)/usr/lib/cups/filter/pxl1010-inject
 	$(INSTALL_BIN) ./files/hp1010-filter $(1)/usr/lib/cups/filter/hp1010-filter
 	$(INSTALL_DATA) ./files/HP-LaserJet_1010-PXL1010.ppd $(1)/usr/share/cups/model/HP-LaserJet_1010-PXL1010.ppd
+	$(INSTALL_DIR) $(1)/etc/avahi/services $(1)/usr/sbin
+	$(INSTALL_DATA) ./files/cups.service $(1)/etc/avahi/services/cups.service
+	$(INSTALL_BIN) ./files/install-hp1010.sh $(1)/usr/sbin/install-hp1010.sh
 endef
 
 $(eval $(call BuildPackage,hp1010-driver))
