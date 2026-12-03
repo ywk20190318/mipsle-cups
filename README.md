@@ -5,6 +5,7 @@ Standalone OpenWrt package project for the JDCloud RE-SP-01B (MediaTek MT7621), 
 ## What is in this repository
 
 - `package/cups`: CUPS 2.2.12 server package, USB backend, IPP listener and OpenWrt procd init service.
+- `package/ghostscript`: Ghostscript 10.08.0 package recipe with the `pxlmono` device needed by the HP1010 compatibility filter.
 - `package/hp1010`: HP LaserJet 1010 PPD, a Ghostscript `pxlmono` filter wrapper, and a small binary filter that inserts the documented PCL-XL session bytes used by the historical `pxl1010` workaround.
 - `package/hp1010/files/cups.service`: Avahi DNS-SD service record for the shared IPP queue.
 - `package/hp1010/files/install-hp1010.sh`: helper to discover the USB URI and create the CUPS queue.
@@ -23,11 +24,11 @@ Standalone OpenWrt package project for the JDCloud RE-SP-01B (MediaTek MT7621), 
 
 ## Build
 
-Open **Actions → MIPSLE SDK bootstrap** and run the workflow manually. The workflow compiles `cups` and `hp1010-driver` for the official SDK and uploads the resulting `.ipk` packages. Build logs are the authoritative status; an artifact is not published as a verified printer solution merely because package compilation succeeds.
+Open **Actions → MIPSLE SDK bootstrap** and run the workflow manually. The workflow compiles `ghostscript`, `cups` and `hp1010-driver` for the official SDK and uploads the resulting `.ipk` packages. Build logs are the authoritative status; an artifact is not published as a verified printer solution merely because package compilation succeeds.
 
 ## Important HP1010 driver limitation
 
-The HP LaserJet 1010 PPD/filter path uses Ghostscript's `pxlmono` device and applies the eight-byte session sequence documented by the Foomatic `pxl1010` recipe. The filter expects `/usr/bin/gs` to exist and provide `pxlmono`. **This repository does not yet include a verified MIPSLE Ghostscript package.** Therefore the CUPS and driver packages are source/build work, not yet a complete install-and-print bundle. Ghostscript packaging and actual printer validation remain required before claiming end-to-end compatibility.
+The HP LaserJet 1010 PPD/filter path uses Ghostscript's `pxlmono` device and applies the eight-byte session sequence documented by the Foomatic `pxl1010` recipe. The filter expects `/usr/bin/gs` to exist and provide `pxlmono`. A Ghostscript 10.08.0 package recipe is now included and is built in CI; Ghostscript cross-compilation still needs CI validation because upstream documents cross-compiling as not fully supported. The actual HP 1010 printer must also be tested before claiming end-to-end compatibility.
 
 The filter fails closed if it cannot find the expected PCL-XL header. Do not substitute an HP LaserJet 1018/1020 driver; those models use different driver paths.
 
