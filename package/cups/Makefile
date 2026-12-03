@@ -19,7 +19,7 @@ define Package/cups
   SUBMENU:=Printing
   TITLE:=Common UNIX Printing System (CUPS) server
   URL:=https://www.cups.org/
-  DEPENDS:=+zlib +libpthread +libpng +libjpeg +libusb-1.0
+  DEPENDS:=+zlib +libpthread +libpng +libjpeg +libusb-1.0 +libstdcpp
 endef
 
 define Package/cups/description
