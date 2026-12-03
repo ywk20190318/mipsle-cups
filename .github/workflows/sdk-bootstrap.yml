@@ -135,11 +135,11 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           mkdir -p "$OUT"
-          find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups_*.ipk' -o -name 'hp1010-driver_*.ipk' -o -name 'ghostscript_*.ipk' \) -exec cp -v {} "$OUT/" \;
-          COUNT="$(find "$OUT" -maxdepth 1 -name '*.ipk' | wc -l)"
+          find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups-*.apk' -o -name 'hp1010-driver-*.apk' -o -name 'ghostscript-*.apk' \) -exec cp -v {} "$OUT/" \;
+          COUNT="$(find "$OUT" -maxdepth 1 -name '*.apk' | wc -l)"
           if [ "$COUNT" -ne 3 ]; then
             echo "::error::Expected 3 package artifacts, found $COUNT"
-            find "$RUNNER_TEMP/sdk/bin/packages" -type f -name '*.ipk' | sort
+            find "$RUNNER_TEMP/sdk/bin/packages" -type f -name '*.apk' | sort
             exit 1
           fi
           cp "$RUNNER_TEMP/sdk-check.txt" "$OUT/"
