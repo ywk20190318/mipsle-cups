@@ -30,7 +30,6 @@ endef
 CONFIGURE_ARGS += \
 	--with-cups-user=nobody \
 	--with-cups-group=nogroup \
-	--with-components=core,cups \
 	--with-pdftops=none \
 	--without-perl \
 	--without-python \
