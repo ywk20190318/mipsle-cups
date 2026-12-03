@@ -1,4 +1,4 @@
-name: MIPSLE SDK bootstrap
+name: MIPSLE SDK bootstrap and package build
 
 on:
   workflow_dispatch:
@@ -6,25 +6,31 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/**"
+      - "package/**"
       - "README.md"
+      - "scripts/**"
+      - "docs/**"
 
 permissions:
   contents: read
 
 concurrency:
-  group: mipsle-sdk-bootstrap-${{ github.ref }}
+  group: mipsle-cups-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  sdk-check:
-    name: Verify OpenWrt 25.12.5 MT7621 SDK
+  build:
+    name: Build CUPS and HP1010 packages (MT7621 MIPSLE)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
       - name: Install host tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends curl ca-certificates zstd file
+          sudo apt-get install -y --no-install-recommends curl ca-certificates zstd file build-essential python3 rsync
 
       - name: Download and verify official SDK
         shell: bash
@@ -35,7 +41,7 @@ jobs:
           SDK_FILE="$(printf '%s' "$INDEX" | grep -oE 'openwrt-sdk-25\.12\.5-ramips-mt7621_gcc-[0-9.]+_musl\.Linux-x86_64\.tar\.zst' | head -n1)"
           if [ -z "$SDK_FILE" ]; then
             echo "::error::Could not find the MT7621 MIPSLE SDK in $BASE"
-            printf '%s\n' "$INDEX" | grep -oE 'href="[^"]+sdk[^"]+"' || true
+            printf '%s\\n' "$INDEX" | grep -oE 'href="[^"]+sdk[^"]+"' || true
             exit 1
           fi
           echo "SDK_FILE=$SDK_FILE" >> "$GITHUB_ENV"
@@ -47,7 +53,7 @@ jobs:
             grep -E 'openwrt-sdk-.*ramips-mt7621.*tar.zst' sha256sums || true
             exit 1
           }
-          printf '%s  %s\n' "$SDK_SHA256" "$SDK_FILE" | sha256sum -c -
+          printf '%s  %s\\n' "$SDK_SHA256" "$SDK_FILE" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/sdk"
           tar --zstd -xf "$SDK_FILE" -C "$RUNNER_TEMP/sdk" --strip-components=1
 
@@ -57,11 +63,7 @@ jobs:
           set -euo pipefail
           SDK="$RUNNER_TEMP/sdk"
           TOOLCHAIN_GCC="$(find "$SDK/staging_dir" -type f -name '*-gcc' -path '*/bin/*' | head -n1)"
-          if [ -z "$TOOLCHAIN_GCC" ]; then
-            echo "::error::No cross compiler found in SDK staging_dir"
-            find "$SDK/staging_dir" -maxdepth 4 -type f -name '*gcc*' | head -n50
-            exit 1
-          fi
+          test -n "$TOOLCHAIN_GCC"
           TARGET="$("$TOOLCHAIN_GCC" -dumpmachine)"
           echo "Compiler: $TOOLCHAIN_GCC"
           echo "Target: $TARGET"
@@ -76,10 +78,52 @@ jobs:
             echo "Compiler: $TOOLCHAIN_GCC"
           } | tee "$RUNNER_TEMP/sdk-check.txt"
 
-      - name: Upload SDK verification report
+      - name: Add project packages to SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$RUNNER_TEMP/sdk"
+          mkdir -p "$SDK/package/cups" "$SDK/package/hp1010"
+          cp -a package/cups/. "$SDK/package/cups/"
+          cp -a package/hp1010/. "$SDK/package/hp1010/"
+          chmod +x "$SDK/package/cups/files/cupsd.init"
+          chmod +x "$SDK/package/hp1010/files/hp1010-filter" "$SDK/package/hp1010/files/install-hp1010.sh"
+
+      - name: Build CUPS server package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sdk"
+          make package/cups/compile V=s -j2
+
+      - name: Build HP LaserJet 1010 driver package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sdk"
+          make package/hp1010-driver/compile V=s -j2
+
+      - name: Collect package artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/mipsle-cups-packages"
+          mkdir -p "$OUT"
+          find "$RUNNER_TEMP/sdk/bin/packages" -type f \\( -name 'cups_*.ipk' -o -name 'hp1010-driver_*.ipk' \\) -exec cp -v {} "$OUT/" \\;
+          COUNT="$(find "$OUT" -maxdepth 1 -name '*.ipk' | wc -l)"
+          if [ "$COUNT" -ne 2 ]; then
+            echo "::error::Expected 2 package artifacts, found $COUNT"
+            find "$RUNNER_TEMP/sdk/bin/packages" -type f -name '*.ipk' | sort
+            exit 1
+          fi
+          cp "$RUNNER_TEMP/sdk-check.txt" "$OUT/"
+          printf 'Built package files:\\n' | tee "$OUT/BUILD-REPORT.txt"
+          find "$OUT" -maxdepth 1 -type f -printf '%f\\n' | sort | tee -a "$OUT/BUILD-REPORT.txt"
+
+      - name: Upload MIPSLE package artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mipsle-sdk-verification
-          path: ${{ runner.temp }}/sdk-check.txt
+          name: mipsle-cups-hp1010-packages
+          path: ${{ runner.temp }}/mipsle-cups-packages/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
