@@ -24,7 +24,7 @@ Standalone OpenWrt package project for the JDCloud RE-SP-01B (MediaTek MT7621), 
 
 ## Build
 
-Open **Actions → MIPSLE SDK bootstrap** and run the workflow manually. The workflow compiles `ghostscript`, `cups` and `hp1010-driver` for the official SDK and uploads the resulting `.ipk` packages. Build logs are the authoritative status; an artifact is not published as a verified printer solution merely because package compilation succeeds.
+Open **Actions → MIPSLE SDK bootstrap** and run the workflow manually. The workflow compiles `ghostscript`, `cups` and `hp1010-driver` for the official SDK and uploads the resulting `.apk` packages (OpenWrt 25.12 uses APK packaging). Build logs are the authoritative status; an artifact is not published as a verified printer solution merely because package compilation succeeds.
 
 ## Important HP1010 driver limitation
 
