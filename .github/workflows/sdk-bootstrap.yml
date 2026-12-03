@@ -108,10 +108,21 @@ jobs:
           print('PXL1010 stream injector test: PASS')
           PY
 
+      - name: Prepare SDK configuration and package feeds
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TERM=xterm
+          cd "$RUNNER_TEMP/sdk"
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          make defconfig
+
       - name: Build Ghostscript package
         shell: bash
         run: |
           set -euo pipefail
+          export TERM=xterm
           cd "$RUNNER_TEMP/sdk"
           make package/ghostscript/compile V=s -j2
 
@@ -119,6 +130,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export TERM=xterm
           cd "$RUNNER_TEMP/sdk"
           make package/cups/compile V=s -j2
 
@@ -126,6 +138,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export TERM=xterm
           cd "$RUNNER_TEMP/sdk"
           make package/hp1010/compile V=s -j2
 
