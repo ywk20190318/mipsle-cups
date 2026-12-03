@@ -1,0 +1,17 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">HP LaserJet 1010 on %h</name>
+  <service>
+    <type>_ipp._tcp</type>
+    <subtype>_printer._sub._ipp._tcp</subtype>
+    <port>631</port>
+    <txt-record>txtvers=1</txt-record>
+    <txt-record>rp=printers/HP_LaserJet_1010</txt-record>
+    <txt-record>ty=HP LaserJet 1010</txt-record>
+    <txt-record>product=(HP LaserJet 1010)</txt-record>
+    <txt-record>pdl=application/pdf,application/postscript</txt-record>
+    <txt-record>Color=F</txt-record>
+    <txt-record>Duplex=F</txt-record>
+  </service>
+</service-group>
