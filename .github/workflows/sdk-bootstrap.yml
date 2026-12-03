@@ -108,7 +108,14 @@ jobs:
           print('PXL1010 stream injector test: PASS')
           PY
 
-      - name: Build Ghostscript package\n        shell: bash\n        run: |\n          set -euo pipefail\n          cd "$RUNNER_TEMP/sdk"\n          make package/ghostscript/compile V=s -j2\n\n      - name: Build CUPS server package
+      - name: Build Ghostscript package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sdk"
+          make package/ghostscript/compile V=s -j2
+
+      - name: Build CUPS server package
         shell: bash
         run: |
           set -euo pipefail
