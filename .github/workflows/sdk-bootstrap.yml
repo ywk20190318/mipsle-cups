@@ -1,0 +1,80 @@
+name: MIPSLE SDK bootstrap
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "README.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mipsle-sdk-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdk-check:
+    name: Verify OpenWrt 25.12.5 MT7621 SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl ca-certificates zstd file
+
+      - name: Download and verify official SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://downloads.openwrt.org/releases/25.12.5/targets/ramips/mt7621"
+          INDEX="$(curl -fsSL "$BASE/")"
+          SDK_FILE="$(printf '%s' "$INDEX" | grep -oE 'openwrt-sdk-25\.12\.5-ramips-mt7621_gcc-[0-9.]+_musl\.Linux-x86_64\.tar\.zst' | head -n1)"
+          if [ -z "$SDK_FILE" ]; then
+            echo "::error::Could not find the MT7621 MIPSLE SDK in $BASE"
+            printf '%s\n' "$INDEX" | grep -oE 'href="[^"]+sdk[^"]+"' || true
+            exit 1
+          fi
+          echo "SDK_FILE=$SDK_FILE" >> "$GITHUB_ENV"
+          curl -fL --retry 3 "$BASE/$SDK_FILE" -o "$RUNNER_TEMP/$SDK_FILE"
+          curl -fsSL "$BASE/sha256sums" -o "$RUNNER_TEMP/sha256sums"
+          cd "$RUNNER_TEMP"
+          grep -F "  $SDK_FILE" sha256sums | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/sdk"
+          tar --zstd -xf "$SDK_FILE" -C "$RUNNER_TEMP/sdk" --strip-components=1
+
+      - name: Verify compiler architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$RUNNER_TEMP/sdk"
+          TOOLCHAIN_GCC="$(find "$SDK/staging_dir" -type f -name '*-gcc' -path '*/bin/*' | head -n1)"
+          if [ -z "$TOOLCHAIN_GCC" ]; then
+            echo "::error::No cross compiler found in SDK staging_dir"
+            find "$SDK/staging_dir" -maxdepth 4 -type f -name '*gcc*' | head -n50
+            exit 1
+          fi
+          TARGET="$("$TOOLCHAIN_GCC" -dumpmachine)"
+          echo "Compiler: $TOOLCHAIN_GCC"
+          echo "Target: $TARGET"
+          "$TOOLCHAIN_GCC" --version | head -n1
+          case "$TARGET" in
+            *mipsel*) ;;
+            *) echo "::error::Expected MIPS little-endian compiler, got $TARGET"; exit 1 ;;
+          esac
+          {
+            echo "SDK file: $SDK_FILE"
+            echo "Compiler target: $TARGET"
+            echo "Compiler: $TOOLCHAIN_GCC"
+          } | tee "$RUNNER_TEMP/sdk-check.txt"
+
+      - name: Upload SDK verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: mipsle-sdk-verification
+          path: ${{ runner.temp }}/sdk-check.txt
+          if-no-files-found: error
+          retention-days: 14
