@@ -42,7 +42,7 @@ jobs:
           curl -fL --retry 3 "$BASE/$SDK_FILE" -o "$RUNNER_TEMP/$SDK_FILE"
           curl -fsSL "$BASE/sha256sums" -o "$RUNNER_TEMP/sha256sums"
           cd "$RUNNER_TEMP"
-          grep -F "  $SDK_FILE" sha256sums | sha256sum -c -
+          grep -F " *$SDK_FILE" sha256sums | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/sdk"
           tar --zstd -xf "$SDK_FILE" -C "$RUNNER_TEMP/sdk" --strip-components=1
 
