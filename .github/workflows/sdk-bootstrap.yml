@@ -41,7 +41,7 @@ jobs:
           SDK_FILE="$(printf '%s' "$INDEX" | grep -oE 'openwrt-sdk-25\.12\.5-ramips-mt7621_gcc-[0-9.]+_musl\.Linux-x86_64\.tar\.zst' | head -n1)"
           if [ -z "$SDK_FILE" ]; then
             echo "::error::Could not find the MT7621 MIPSLE SDK in $BASE"
-            printf '%s\\n' "$INDEX" | grep -oE 'href="[^"]+sdk[^"]+"' || true
+            printf '%s\n' "$INDEX" | grep -oE 'href="[^"]+sdk[^"]+"' || true
             exit 1
           fi
           echo "SDK_FILE=$SDK_FILE" >> "$GITHUB_ENV"
@@ -53,7 +53,7 @@ jobs:
             grep -E 'openwrt-sdk-.*ramips-mt7621.*tar.zst' sha256sums || true
             exit 1
           }
-          printf '%s  %s\\n' "$SDK_SHA256" "$SDK_FILE" | sha256sum -c -
+          printf '%s  %s\n' "$SDK_SHA256" "$SDK_FILE" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/sdk"
           tar --zstd -xf "$SDK_FILE" -C "$RUNNER_TEMP/sdk" --strip-components=1
 
@@ -89,6 +89,24 @@ jobs:
           chmod +x "$SDK/package/cups/files/cupsd.init"
           chmod +x "$SDK/package/hp1010/files/hp1010-filter" "$SDK/package/hp1010/files/install-hp1010.sh"
 
+      - name: Test HP1010 PXL stream injector on host
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -D_GNU_SOURCE -Wall -Wextra -Werror -O2 package/hp1010/src/pxl1010-inject.c -o "$RUNNER_TEMP/pxl1010-inject"
+          printf '@PJL ENTER LANGUAGE = PCLXL\n@PJL SET RESOLUTION=600\nA\001\002\003' > "$RUNNER_TEMP/input.pxl"
+          "$RUNNER_TEMP/pxl1010-inject" < "$RUNNER_TEMP/input.pxl" > "$RUNNER_TEMP/output.pxl"
+          python3 - "$RUNNER_TEMP/input.pxl" "$RUNNER_TEMP/output.pxl" <<'PY'
+          import pathlib, sys
+          source = pathlib.Path(sys.argv[1]).read_bytes()
+          actual = pathlib.Path(sys.argv[2]).read_bytes()
+          marker = b'@PJL ENTER LANGUAGE = PCLXL\n@PJL SET RESOLUTION=600\nA'
+          expected = source.replace(marker, marker + bytes.fromhex('c2 11 20 70 68 f8 91 46'), 1)
+          if actual != expected:
+              raise SystemExit('PXL1010 stream injector output mismatch')
+          print('PXL1010 stream injector test: PASS')
+          PY
+
       - name: Build CUPS server package
         shell: bash
         run: |
@@ -109,7 +127,7 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           mkdir -p "$OUT"
-          find "$RUNNER_TEMP/sdk/bin/packages" -type f \\( -name 'cups_*.ipk' -o -name 'hp1010-driver_*.ipk' \\) -exec cp -v {} "$OUT/" \\;
+          find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups_*.ipk' -o -name 'hp1010-driver_*.ipk' \) -exec cp -v {} "$OUT/" \;
           COUNT="$(find "$OUT" -maxdepth 1 -name '*.ipk' | wc -l)"
           if [ "$COUNT" -ne 2 ]; then
             echo "::error::Expected 2 package artifacts, found $COUNT"
@@ -117,8 +135,8 @@ jobs:
             exit 1
           fi
           cp "$RUNNER_TEMP/sdk-check.txt" "$OUT/"
-          printf 'Built package files:\\n' | tee "$OUT/BUILD-REPORT.txt"
-          find "$OUT" -maxdepth 1 -type f -printf '%f\\n' | sort | tee -a "$OUT/BUILD-REPORT.txt"
+          printf 'Built package files:\n' | tee "$OUT/BUILD-REPORT.txt"
+          find "$OUT" -maxdepth 1 -type f -printf '%f\n' | sort | tee -a "$OUT/BUILD-REPORT.txt"
 
       - name: Upload MIPSLE package artifacts
         uses: actions/upload-artifact@v4
