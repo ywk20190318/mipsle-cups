@@ -5,7 +5,6 @@
  * pxl1010 filter recipe. This program is intentionally a stream filter:
  * stdin is Ghostscript pxlmono output, stdout is the patched PCL-XL stream.
  */
-#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
