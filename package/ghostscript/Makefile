@@ -30,7 +30,6 @@ endef
 
 CONFIGURE_ARGS += \
 	--prefix=/usr \
-	--disable-compile-inits \
 	--without-x \
 	--enable-little-endian
 
