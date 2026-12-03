@@ -19,7 +19,7 @@ define Package/ghostscript
   SUBMENU:=Printing
   TITLE:=Ghostscript PDF/PostScript interpreter (PXL mono device)
   URL:=https://www.ghostscript.com/
-  DEPENDS:=+zlib +libpthread
+  DEPENDS:=+zlib +libpthread +libstdcpp
 endef
 
 define Package/ghostscript/description
