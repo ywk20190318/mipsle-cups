@@ -21,6 +21,11 @@ device and inserts the documented 8-byte PCL-XL session sequence. Ghostscript
 must be installed separately and provide the pxlmono device.
 endef
 
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)/src
+	$(CP) ./src/*.c $(PKG_BUILD_DIR)/src/
+endef
+
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) -Wall -Wextra -O2 \
 		-o $(PKG_BUILD_DIR)/pxl1010-inject src/pxl1010-inject.c
