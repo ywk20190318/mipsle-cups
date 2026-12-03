@@ -1,33 +1,16 @@
 # mipsle-cups
 
-A standalone build project for a CUPS printing service targeting OpenWrt
-`ramips/mt7621` / `mipsel_24kc` (MIPS little-endian, musl).
+Standalone OpenWrt package project for the JDCloud RE-SP-01B (MediaTek MT7621), targeting OpenWrt 25.12.5 `ramips/mt7621` / `mipsel_24kc` (MIPS little-endian, musl, soft-float). This repository is independent and is not a fork of another personal OpenWrt project.
 
-The initial target device is the JDCloud RE-SP-01B running OpenWrt 25.12.5.
-This repository is independent: it is not based on, forked from, or installed
-inside another personal OpenWrt repository.
+## What is in this repository
 
-## Build plan
+- `package/cups`: CUPS 2.2.12 server package, USB backend, IPP listener and OpenWrt procd init service.
+- `package/hp1010`: HP LaserJet 1010 PPD, a Ghostscript `pxlmono` filter wrapper, and a small binary filter that inserts the documented PCL-XL session bytes used by the historical `pxl1010` workaround.
+- `package/hp1010/files/cups.service`: Avahi DNS-SD service record for the shared IPP queue.
+- `package/hp1010/files/install-hp1010.sh`: helper to discover the USB URI and create the CUPS queue.
+- `.github/workflows/sdk-bootstrap.yml`: downloads and verifies the matching official SDK, checks the MIPSLE compiler, builds both local OpenWrt packages, and uploads package artifacts.
 
-1. Use the matching official OpenWrt 25.12.5 MT7621 SDK and toolchain.
-2. Build CUPS and its required runtime libraries as OpenWrt packages.
-3. Add print filters and service discovery only after their MIPSLE
-   dependencies are verified.
-4. Publish versioned package artifacts and, if practical, a MIPSLE OCI image.
-
-The first CI run validates that the official SDK can be downloaded, verified,
-and exposes the expected MIPSLE compiler. It is a toolchain bootstrap check,
-not yet a completed CUPS build.
-
-## Important hardware / driver note
-
-The intended printer is an **HP LaserJet 1010**. It is a host-based printer;
-having CUPS itself running does not prove that the required rendering/filter
-driver works. HP LaserJet 1010 support must be tested separately on the actual
-printer. Support for nearby models such as the 1018 or 1020 must not be assumed
-to imply 1010 support.
-
-## Target
+## Build target
 
 | Item | Value |
 |---|---|
@@ -36,14 +19,31 @@ to imply 1010 support.
 | OpenWrt architecture | `mipsel_24kc` |
 | ABI | MIPS little-endian, musl, soft-float |
 | Device | JDCloud RE-SP-01B |
+| Printer | HP LaserJet 1010 |
 
-## CI
+## Build
 
-Open **Actions → MIPSLE SDK bootstrap** and run the workflow manually, or push
-a change to the repository. The job verifies the official SDK checksum and
-checks the compiler target before later package-build stages are added.
+Open **Actions → MIPSLE SDK bootstrap** and run the workflow manually. The workflow compiles `cups` and `hp1010-driver` for the official SDK and uploads the resulting `.ipk` packages. Build logs are the authoritative status; an artifact is not published as a verified printer solution merely because package compilation succeeds.
+
+## Important HP1010 driver limitation
+
+The HP LaserJet 1010 PPD/filter path uses Ghostscript's `pxlmono` device and applies the eight-byte session sequence documented by the Foomatic `pxl1010` recipe. The filter expects `/usr/bin/gs` to exist and provide `pxlmono`. **This repository does not yet include a verified MIPSLE Ghostscript package.** Therefore the CUPS and driver packages are source/build work, not yet a complete install-and-print bundle. Ghostscript packaging and actual printer validation remain required before claiming end-to-end compatibility.
+
+The filter fails closed if it cannot find the expected PCL-XL header. Do not substitute an HP LaserJet 1018/1020 driver; those models use different driver paths.
+
+## Router setup (after Ghostscript is available)
+
+1. Install the generated CUPS and HP1010 driver packages and their runtime dependencies.
+2. Install Avahi from the matching OpenWrt 25.12.5 package repository; copy `cups.service` to `/etc/avahi/services/`.
+3. Connect the printer directly over USB and confirm it appears in `lpinfo -v`.
+4. Run `/usr/sbin/install-hp1010.sh` as root.
+5. Print a one-page PDF, then a multi-page PDF. Check that the printer does not report `Unsupported Personality: PCL`.
+6. On Android, use the system print service / Mopria on the same LAN and check mDNS discovery.
+
+## Network safety
+
+CUPS listens on TCP 631 and the supplied configuration restricts requests to local networks (`@LOCAL`). Do not forward TCP 631 from WAN. Permit TCP 631 only from the LAN zone. Avahi/mDNS must be available on the LAN interface for discovery.
 
 ## Safety
 
-This project builds packages and userspace artifacts only. It does not build
-or flash router firmware, modify partitions, or write to MTD devices.
+This project builds userspace packages only. It does not build or flash router firmware, repartition eMMC, or write to MTD devices.
