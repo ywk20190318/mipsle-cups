@@ -11,9 +11,9 @@
 ## Required runtime components
 
 The HP1010 filter calls `/usr/bin/gs`. Install a MIPSLE Ghostscript build that includes
-the `pxlmono` device before creating the queue. This repository does not yet
-ship a verified Ghostscript package; the CI package build currently validates CUPS
-and the HP1010 filter package independently. Do not treat a successful package build
+the `pxlmono` device before creating the queue. A Ghostscript 10.08.0 package recipe is included and CI attempts to cross-compile it.
+Upstream notes that Ghostscript cross-compilation is not fully supported, so the
+actual SDK build result must be checked before installing the package. Do not treat a successful package build
 as proof of printing compatibility.
 
 The OpenPrinting pxl1010 recipe documents the insertion sequence
