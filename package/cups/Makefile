@@ -58,6 +58,8 @@ endef
 define Package/cups/install
 	$(INSTALL_DIR) $(1)/usr $(1)/etc/cups $(1)/etc/init.d
 	$(MAKE) -C $(PKG_BUILD_DIR) install DSTROOT=$(1)
+	$(MAKE) -C $(PKG_BUILD_DIR)/cups $(TARGET_CONFIGURE_OPTS) DSTROOT="$(1)" STRIP="/bin/true" libcups.so.2 install-libs
+	$(MAKE) -C $(PKG_BUILD_DIR)/filter $(TARGET_CONFIGURE_OPTS) DSTROOT="$(1)" STRIP="/bin/true" libcupsimage.so.2 install-libs
 	$(INSTALL_CONF) ./files/cupsd.conf $(1)/etc/cups/cupsd.conf
 	$(INSTALL_CONF) ./files/cups-files.conf $(1)/etc/cups/cups-files.conf
 	$(INSTALL_BIN) ./files/cupsd.init $(1)/etc/init.d/cupsd
