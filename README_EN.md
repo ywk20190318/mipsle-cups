@@ -12,7 +12,7 @@ Download the four APKs from [GitHub Releases](https://github.com/ywk20190318/mip
 
 | Package | Purpose |
 |---|---|
-| `cups-2.2.12-r1.apk` | CUPS scheduler/server, IPP service, USB backend, and command-line tools |
+| `cups-2.2.12-r2.apk` | CUPS scheduler/server, IPP service, USB backend, and command-line tools |
 | `ghostscript-10.08.0-r1.apk` | PDF/PostScript interpreter; the HP1010 filter uses its `pxlmono` device |
 | `hp1010-driver-1.0-r1.apk` | HP LaserJet 1010 PPD, filter wrapper, and PCL-XL session-sequence injector |
 | `luci-app-cups` | LuCI printer management page: USB discovery, queue add/delete/enable/disable, job cancellation, service controls, and logs |
