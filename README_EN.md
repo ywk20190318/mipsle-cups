@@ -90,31 +90,28 @@ Respect the upstream license of each component. Ghostscript is AGPL-3.0-only; co
 Issues and reproducible test reports are welcome.
 
 
-## One-command installation
+## One-file offline installation (recommended)
 
-On the router, as root:
+Download one complete ZIP archive on your computer:
 
-```sh
-wget -O /tmp/i.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh && sh /tmp/i.sh
-```
+[**Download the complete CUPS + HP1010 offline installer (ZIP)**](https://github.com/ywk20190318/mipsle-cups/releases/download/v1.0.0/cups-hp1010-offline-v1.0.0.zip)
 
-The installer uses `https://gh-proxy.com/` consistently for the installer source and all four GitHub Release APK downloads. Each APK is checked against its pinned SHA256 before installation. OpenWrt package feeds used by `apk update` are not GitHub downloads and are accessed directly.
+The archive contains everything needed:
 
+- All four APK packages: CUPS, Ghostscript, HP1010 driver, and LuCI interface
+- `install-cups.sh`: the installer
+- `SHA256SUMS`: checksums for the four APK files
 
-## Local installation (no GitHub downloads on the router)
+You do not need to download the APKs or installer separately. The router does not need to access GitHub.
 
-On a computer, open the [v1.0.0 Release page](https://github.com/ywk20190318/mipsle-cups/releases/tag/v1.0.0) and download these five files:
-
-- `cups-2.2.12-r1.apk`
-- `ghostscript-10.08.0-r1.apk`
-- `hp1010-driver-1.0-r1.apk`
-- `luci-app-cups-1.0-r1.apk`
-- [install-cups.sh](scripts/install-cups.sh)
-
-Transfer all five files to the router into the same directory, `/tmp/cups-install/`. Then run as root:
+Upload the ZIP to `/tmp` on the router, then run as root:
 
 ```sh
-cd /tmp/cups-install && sh install-cups.sh
+cd /tmp && unzip -o cups-hp1010-offline-v1.0.0.zip -d cups-install && cd cups-install && sh install-cups.sh
 ```
 
-The installer works only with the local files in that directory. It does not fetch GitHub files or use a download proxy. It verifies all four APKs against the pinned SHA256 values before installation. The router still needs access to its configured OpenWrt package feeds for `apk update`.
+The installer reads all four APKs from the extracted directory. Checksums detect damaged or replaced files; installation proceeds only after verification. `apk update` still requires access to the configured OpenWrt package feeds. The installer itself does not download from GitHub, use a proxy, format storage, or write to `/dev/mtd*`.
+
+If the ZIP asset is not yet visible on the Release page, the automatic packaging workflow has not finished. Refresh the Release page later; do not fall back to the old five-file procedure.
+
+**Security and testing:** Never expose CUPS TCP port 631 to the WAN. Successful builds and checksum verification do not prove physical printing; HP LaserJet 1010 output and Android/Mopria discovery still require hardware testing.
