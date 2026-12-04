@@ -32,18 +32,22 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$BUILD_BRANCH" != "main" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
             echo "Ignoring build from branch: $BUILD_BRANCH"
-            exit 1
+            exit 0
           fi
           MAIN_SHA="$(gh api "repos/$REPOSITORY/commits/main" --jq .sha)"
           if [ "$MAIN_SHA" != "$BUILD_SHA" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
             echo "Ignoring stale build $BUILD_SHA; current main is $MAIN_SHA"
-            exit 1
+            exit 0
           fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
           echo "build_sha=$BUILD_SHA" >> "$GITHUB_OUTPUT"
           echo "build_run_id=${{ github.event.workflow_run.id }}" >> "$GITHUB_OUTPUT"
 
       - name: Download and validate build artifact
+        if: ${{ steps.source.outputs.publish == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -80,6 +84,7 @@ jobs:
           )
 
       - name: Calculate next patch release version
+        if: ${{ steps.source.outputs.publish == 'true' }}
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,6 +109,7 @@ jobs:
           echo "Automatically selected release version: $NEXT"
 
       - name: Create immutable versioned GitHub Release
+        if: ${{ steps.source.outputs.publish == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -131,3 +137,18 @@ jobs:
           EOF
 
           gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages $TAG" --notes-file "$NOTES"
+
+      - name: Remove the known-broken v1.0.0 release and its assets
+        if: ${{ steps.source.outputs.publish == 'true' && steps.version.outputs.tag != 'v1.0.0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.0.0 --repo "$REPOSITORY" >/dev/null 2>&1; then
+            gh release delete v1.0.0 --repo "$REPOSITORY" --cleanup-tag --yes
+            echo "Removed withdrawn v1.0.0 release, its unusable assets, and tag."
+          else
+            echo "No v1.0.0 release remains; nothing to clean."
+          fi
