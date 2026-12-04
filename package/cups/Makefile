@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
 PKG_VERSION:=2.2.12
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
 PKG_SOURCE_URL:=https://github.com/apple/cups/releases/download/v$(PKG_VERSION)/
@@ -59,8 +59,9 @@ define Package/cups/install
 	$(INSTALL_DIR) $(1)/usr $(1)/etc/cups $(1)/etc/init.d
 	$(MAKE) -C $(PKG_BUILD_DIR) install DSTROOT=$(1)
 	$(INSTALL_CONF) ./files/cupsd.conf $(1)/etc/cups/cupsd.conf
+	$(INSTALL_CONF) ./files/cups-files.conf $(1)/etc/cups/cups-files.conf
 	$(INSTALL_BIN) ./files/cupsd.init $(1)/etc/init.d/cupsd
-	$(INSTALL_DIR) $(1)/var/spool/cups $(1)/var/cache/cups $(1)/var/run/cups
+	$(INSTALL_DIR) $(1)/var/spool/cups $(1)/var/cache/cups $(1)/var/run/cups $(1)/var/log/cups
 	$(INSTALL_DIR) $(1)/usr/share/cups/model
 endef
 
