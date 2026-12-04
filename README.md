@@ -48,22 +48,14 @@ HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其�
 在路由器 SSH 中以 root 执行：
 
 ```sh
-{ wget -O /tmp/i.sh https://cdn.jsdelivr.net/gh/ywk20190318/mipsle-cups@main/scripts/install-cups.sh || wget -O /tmp/i.sh https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh; } && sh /tmp/i.sh
+wget -O /tmp/i.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh && sh /tmp/i.sh
 ```
 
 安装器仅适用于 OpenWrt 25.12.5、`ramips/mt7621`、`mipsel_24kc`。它会下载四个 APK，使用脚本内固定的官方 SHA256 校验后才安装，并从系统软件源解析运行时依赖。路由器需能访问 OpenWrt 软件源。脚本仅在 `/tmp/cups-install` 下载文件，不格式化存储设备，也不写入 `/dev/mtd*`。
 
 ### GitHub 下载代理地址
 
-安装命令先尝试 jsDelivr CDN 获取安装脚本，失败后再尝试 GitHub Raw；安装脚本随后会在内部按顺序轮询以下 APK 下载代理，最后回退到 GitHub 官方下载地址：
-
-- GHFast：`https://ghfast.top/`
-- GHProxy：`https://ghproxy.net/`
-- GH-Proxy：`https://gh-proxy.com/`
-- `https://mirror.ghproxy.com/`
-- `https://gh.llkk.cc/`
-
-代理不是 GitHub 官方服务，可能因地区、限流或运营状态而暂时不可用；脚本会自动回退。无论使用哪条线路，APK 均须通过固定 SHA256 校验。不要通过公共代理传递私有仓库凭据。
+安装脚本和四个 APK 的 GitHub 下载地址统一使用 `https://gh-proxy.com/` 代理前缀，不再混用其他代理，也不再直连 GitHub。下载完成后仍会逐个核对固定 SHA256；校验不通过立即停止安装。OpenWrt 系统软件源（`apk update`）不属于 GitHub 下载，不经过该代理。不要通过公共代理传递私有仓库凭据。
 
 **安全与测试说明：** 不要从 WAN 暴露 CUPS TCP 631。构建和哈希校验通过不代表真实打印已验证；HP LaserJet 1010 出纸和 Android/Mopria 发现仍需实机测试。
 
