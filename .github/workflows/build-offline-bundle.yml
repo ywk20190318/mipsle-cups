@@ -1,11 +1,9 @@
 name: Build offline installer bundle
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/build-offline-bundle.yml"
-      - "scripts/install-cups.sh"
+  workflow_run:
+    workflows: ["Publish MIPSLE printer packages to GitHub Releases"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -13,39 +11,38 @@ permissions:
 
 jobs:
   bundle:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout installer script
         uses: actions/checkout@v4
 
-      - name: Download release packages
+      - name: Download the four latest release APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p bundle
-          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0.0"
-          for file in \
-            cups-2.2.12-r1.apk \
-            ghostscript-10.08.0-r1.apk \
-            hp1010-driver-1.0-r1.apk \
-            luci-app-cups-1.0-r1.apk; do
-            curl --fail --location --retry 3 --retry-all-errors \
-              "$base/$file" -o "bundle/$file"
-            test -s "bundle/$file"
-          done
+          gh release download v1.0.0 --repo "${GITHUB_REPOSITORY}" \
+            --pattern 'cups-2.2.12-r1.apk' \
+            --pattern 'ghostscript-10.08.0-r1.apk' \
+            --pattern 'hp1010-driver-1.0-r1.apk' \
+            --pattern 'luci-app-cups-1.0-r2.apk' \
+            --dir bundle
           cp scripts/install-cups.sh bundle/
-          (
-            cd bundle
-            sha256sum *.apk > SHA256SUMS
-          )
+          cd bundle
+          sha256sum *.apk > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cd ..
           mkdir -p dist
           zip -j dist/cups-hp1010-offline-v1.0.0.zip bundle/*
 
-      - name: Attach offline bundle to v1.0.0 Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.0
-          files: dist/cups-hp1010-offline-v1.0.0.zip
-          fail_on_unmatched_files: true
+      - name: Upload complete offline installer to the release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload v1.0.0 dist/cups-hp1010-offline-v1.0.0.zip \
+            --repo "${GITHUB_REPOSITORY}" --clobber
