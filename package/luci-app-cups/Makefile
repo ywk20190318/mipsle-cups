@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-cups
 PKG_VERSION:=1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -23,6 +23,8 @@ define Build/Compile
 endef
 
 define Package/luci-app-cups/install
+	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
+	$(INSTALL_DATA) ./files/luci-app-cups.json $(1)/usr/share/luci/menu.d/luci-app-cups.json
 	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/controller
 	$(INSTALL_DATA) ./files/controller/cups.lua $(1)/usr/lib/lua/luci/controller/cups.lua
 	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/view/cups
