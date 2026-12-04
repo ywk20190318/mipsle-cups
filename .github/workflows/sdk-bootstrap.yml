@@ -159,7 +159,7 @@ jobs:
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           mkdir -p "$OUT"
           find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups-*.apk' -o -name 'hp1010-driver-*.apk' -o -name 'ghostscript-*.apk' -o -name 'luci-app-cups*.apk' \) -exec cp -v {} "$OUT/" \;
-          test -s "$OUT/cups-2.2.12-r1.apk"
+          test -s "$OUT/cups-2.2.12-r2.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
           test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
@@ -187,7 +187,7 @@ jobs:
           # OpenWrt 25.12 uses APK v3 (ADB containers), not gzip/tar archives.
           # Use the exact apk-tools binary shipped with the matching SDK.
           for spec in \
-            "cups-2.2.12-r1.apk|cups|2.2.12-r1|mipsel_24kc" \
+            "cups-2.2.12-r2.apk|cups|2.2.12-r2|mipsel_24kc" \
             "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1|mipsel_24kc" \
             "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1|mipsel_24kc" \
             "luci-app-cups-1.0-r2.apk|luci-app-cups|1.0-r2|mipsel_24kc"; do
@@ -232,6 +232,14 @@ jobs:
             mkdir -p "$DEST"
             "$APK_TOOL" --allow-untrusted extract --no-chown --destination "$DEST" "$FILE"
           done
+
+          CUPS="$CHECK/cups"
+          test -s "$CUPS/etc/cups/cupsd.conf"
+          test -s "$CUPS/etc/cups/cups-files.conf"
+          ! grep -Eq '^(ServerRoot|User|Group|SystemGroup|AccessLog|ErrorLog|PageLog)[[:space:]]' "$CUPS/etc/cups/cupsd.conf"
+          grep -Fq 'User nobody' "$CUPS/etc/cups/cups-files.conf"
+          grep -Fq 'DocumentRoot /usr/share/doc/cups' "$CUPS/etc/cups/cups-files.conf"
+          find "$CUPS/usr/share/doc/cups" -type f \( -name '*.html' -o -name '*.htm' \) -print -quit | grep -q .
 
           python3 - "$CHECK/hp1010-driver-1.0-r1.apk.json" <<'PY'
           import json, sys
@@ -288,7 +296,7 @@ jobs:
           grep -Fq '"type": "template"' "$UI/usr/share/luci/menu.d/luci-app-cups.json"
           grep -Fq "USB 打印机" "$UI/usr/lib/lua/luci/view/cups/index.htm"
 
-          echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
+          echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, CUPS split configuration and web document root, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
 
       - name: Upload MIPSLE package artifacts
         uses: actions/upload-artifact@v4
