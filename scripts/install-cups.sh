@@ -37,12 +37,12 @@ download_one() {
  echo "所有下载线路均失败或文件校验不通过：$file"; return 1
 }
 echo "[1/4] 通过代理轮询下载并校验四个 APK"
-printf '%s\\n' "$FILES" | while read -r file hash; do
+printf '%s\n' "$FILES" | while read -r file hash; do
  [ -n "${file:-}" ] || continue
  download_one "$file" "$hash"
 done
 echo "[2/4] 复核四个 APK SHA256"
-printf '%s\\n' "$FILES" | while read -r file hash; do
+printf '%s\n' "$FILES" | while read -r file hash; do
  [ -n "${file:-}" ] || continue
  actual="$(sha256sum "$file" | awk '{print $1}')"
  [ "$actual" = "$hash" ] || { echo "SHA256 不匹配：$file"; exit 1; }
