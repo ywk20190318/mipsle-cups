@@ -282,7 +282,7 @@ jobs:
           test -s "$UI/usr/lib/lua/luci/controller/cups.lua"
           test -s "$UI/usr/lib/lua/luci/view/cups/index.htm"
           luac5.1 -p "$UI/usr/lib/lua/luci/controller/cups.lua"
-          grep -Fq "admin/services/cups" "$UI/usr/lib/lua/luci/controller/cups.lua"
+          grep -Fq 'entry({"admin", "services", "cups"}' "$UI/usr/lib/lua/luci/controller/cups.lua"
           grep -Fq "USB 打印机" "$UI/usr/lib/lua/luci/view/cups/index.htm"
 
           echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
