@@ -234,6 +234,17 @@ jobs:
           done
 
           CUPS="$CHECK/cups"
+          test -s "$CUPS/usr/sbin/cupsd"
+          test -s "$CUPS/usr/lib/libcups.so.2"
+          test -s "$CUPS/usr/lib/libcupsimage.so.2"
+          readelf -d "$CUPS/usr/sbin/cupsd" | grep -Fq 'libcups.so.2'
+          readelf -d "$CUPS/usr/lib/libcupsimage.so.2" | grep -Fq 'libcups.so.2'
+          for symbol in ppdInstallableConflict cupsRemoveOption cupsLangGet httpGetFd ippTimeToDate ippDelete ippReadIO _cupsThreadCreate ppdFindOption ippGetInteger; do
+            readelf -Ws "$CUPS/usr/lib/libcups.so.2" | grep -Eq "[[:space:]]$symbol$" || {
+              echo "::error::libcups.so.2 is missing required symbol: $symbol"
+              exit 1
+            }
+          done
           test -s "$CUPS/etc/cups/cupsd.conf"
           test -s "$CUPS/etc/cups/cups-files.conf"
           ! grep -Eq '^(ServerRoot|User|Group|SystemGroup|AccessLog|ErrorLog|PageLog)[[:space:]]' "$CUPS/etc/cups/cupsd.conf"
@@ -296,7 +307,7 @@ jobs:
           grep -Fq '"type": "template"' "$UI/usr/share/luci/menu.d/luci-app-cups.json"
           grep -Fq "USB 打印机" "$UI/usr/lib/lua/luci/view/cups/index.htm"
 
-          echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, CUPS split configuration and web document root, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
+          echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, CUPS shared-library linkage, exported runtime symbols, split configuration and web document root, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
 
       - name: Upload MIPSLE package artifacts
         uses: actions/upload-artifact@v4
