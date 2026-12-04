@@ -11,7 +11,7 @@ define Package/luci-app-cups
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=LuCI web interface for CUPS printer management
-  DEPENDS:=+luci-base +cups +hp1010-driver
+  DEPENDS:=+luci-base +luci-lua-runtime +cups +hp1010-driver
 endef
 
 define Package/luci-app-cups/description
