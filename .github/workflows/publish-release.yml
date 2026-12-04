@@ -81,7 +81,7 @@ jobs:
               echo "Project: $REPOSITORY"
               echo "Source commit: $GITHUB_SHA"
               echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
-              echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r1"
+              echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r2"
               echo "Build: GitHub Actions SDK cross-compilation succeeded"
               echo "Host-side PXL injector test: passed"
               echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
