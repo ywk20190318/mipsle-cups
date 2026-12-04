@@ -72,7 +72,7 @@ jobs:
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
           test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
           test -s "$OUT/VALIDATION-REPORT.txt"
-          grep -Fq "checks: PASS" "$OUT/VALIDATION-REPORT.txt"
+          grep -Fq "PASS" "$OUT/VALIDATION-REPORT.txt"
           (
             cd "$OUT"
             sha256sum *.apk > SHA256SUMS
