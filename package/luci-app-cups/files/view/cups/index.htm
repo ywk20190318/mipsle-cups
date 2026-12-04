@@ -1,0 +1,183 @@
+<%+header%>
+<style>
+.cups-panel{margin:1em 0;padding:1em;border:1px solid #ddd;border-radius:4px}
+.cups-panel h3{margin-top:0}
+.cups-actions{display:flex;gap:.5em;flex-wrap:wrap;margin:.6em 0}
+.cups-table{width:100%;border-collapse:collapse}
+.cups-table th,.cups-table td{padding:.55em;border-bottom:1px solid #ddd;text-align:left;vertical-align:middle}
+.cups-table th{font-weight:bold}
+.cups-muted{color:#777}
+.cups-error{color:#c33;white-space:pre-wrap}
+.cups-ok{color:#198754}
+.cups-log{max-height:20em;overflow:auto;white-space:pre-wrap;background:#111;color:#eee;padding:.8em;font:12px monospace}
+.cups-form{display:flex;gap:.6em;flex-wrap:wrap;align-items:center}
+.cups-form input,.cups-form select{min-width:12em}
+</style>
+
+<h2><%:打印机管理%></h2>
+<p class="cups-muted"><%:通过 LuCI 管理 CUPS 服务、USB 打印机、打印队列和打印任务。%></p>
+<div id="cups-message" role="status"></div>
+
+<div class="cups-panel">
+	<h3><%:CUPS 服务%></h3>
+	<p><strong id="cups-status"><%:正在读取状态…%></strong></p>
+	<div class="cups-actions">
+		<button class="cbi-button cbi-button-action" data-service="start"><%:启动%></button>
+		<button class="cbi-button cbi-button-action" data-service="restart"><%:重启%></button>
+		<button class="cbi-button cbi-button-negative" data-service="stop"><%:停止%></button>
+		<button class="cbi-button" id="cups-refresh"><%:刷新%></button>
+	</div>
+</div>
+
+<div class="cups-panel">
+	<h3><%:发现的 USB 打印机%></h3>
+	<div id="cups-devices" class="cups-muted"><%:正在扫描…%></div>
+</div>
+
+<div class="cups-panel">
+	<h3><%:添加打印队列%></h3>
+	<form id="cups-add-form" class="cups-form">
+		<label><%:队列名称%> <input name="name" maxlength="32" pattern="[A-Za-z0-9_-]+" required placeholder="HP1010"></label>
+		<label><%:USB 设备%> <select name="uri" id="cups-uri" required><option value=""><%:请先刷新设备%></option></select></label>
+		<label><%:驱动%>
+			<select name="driver">
+				<option value="raw"><%:通用 Raw（不进行格式转换）%></option>
+				<option value="hp1010">HP LaserJet 1010</option>
+			</select>
+		</label>
+		<button class="cbi-button cbi-button-positive" type="submit"><%:创建队列%></button>
+	</form>
+	<p class="cups-muted"><%:只有安装了对应型号驱动并验证打印数据格式后，才能保证实际打印。Raw 队列不会自动转换文档。%></p>
+</div>
+
+<div class="cups-panel">
+	<h3><%:打印队列%></h3>
+	<div id="cups-queues" class="cups-muted"><%:正在读取队列…%></div>
+</div>
+
+<div class="cups-panel">
+	<h3><%:未完成的打印任务%></h3>
+	<div id="cups-jobs" class="cups-muted"><%:正在读取任务…%></div>
+</div>
+
+<div class="cups-panel">
+	<h3><%:CUPS 错误日志（最近 80 行）%></h3>
+	<pre id="cups-log" class="cups-log"></pre>
+</div>
+
+<script type="text/javascript">
+(function() {
+	"use strict";
+	var apiUrl = '<%=url("admin/services/cups/api")%>';
+	var message = document.getElementById("cups-message");
+
+	function showMessage(text, error) {
+		message.className = error ? "cups-error" : "cups-ok";
+		message.textContent = text || "";
+	}
+	function request(values) {
+		var body = new URLSearchParams(values);
+		return fetch(apiUrl, { method: "POST", credentials: "same-origin",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString()
+		}).then(function(response) {
+			return response.json().then(function(data) {
+				if (!response.ok || data.ok === false) throw new Error(data.error || data.message || "请求失败");
+				return data;
+			});
+		});
+	}
+	function node(tag, text, className) {
+		var el = document.createElement(tag);
+		if (text !== undefined) el.textContent = text;
+		if (className) el.className = className;
+		return el;
+	}
+	function actionButton(label, action, name, operation, danger) {
+		var button = node("button", label, "cbi-button " + (danger ? "cbi-button-negative" : "cbi-button-action"));
+		button.type = "button";
+		button.addEventListener("click", function() {
+			if (operation === "delete" && !window.confirm("确定删除打印队列 " + name + "？")) return;
+			request({ action: action, name: name, operation: operation }).then(function(data) {
+				showMessage(data.message || "操作成功", false); refresh();
+			}).catch(function(error) { showMessage(error.message, true); });
+		});
+		return button;
+	}
+	function renderTable(container, headers, rows) {
+		container.textContent = "";
+		if (!rows.length) { container.appendChild(node("p", "暂无数据", "cups-muted")); return; }
+		var table = node("table", undefined, "cups-table");
+		var thead = node("thead"), tr = node("tr");
+		headers.forEach(function(header) { tr.appendChild(node("th", header)); });
+		thead.appendChild(tr); table.appendChild(thead);
+		var tbody = node("tbody");
+		rows.forEach(function(row) { tbody.appendChild(row); });
+		table.appendChild(tbody); container.appendChild(table);
+	}
+	function refresh() {
+		request({ action: "status" }).then(function(data) {
+			document.getElementById("cups-status").textContent = data.running ? "运行中" : "未运行";
+			var devices = document.getElementById("cups-devices");
+			var uriSelect = document.getElementById("cups-uri");
+			devices.textContent = "";
+			uriSelect.textContent = "";
+			if (!data.devices.length) {
+				devices.appendChild(node("p", "未发现 USB 打印机。请检查 USB 连接、内核驱动及 CUPS USB backend。", "cups-muted"));
+				uriSelect.appendChild(node("option", "没有可用设备"));
+			} else {
+				data.devices.forEach(function(device) {
+					devices.appendChild(node("p", device.label));
+					var option = node("option", device.uri);
+					option.value = device.uri; uriSelect.appendChild(option);
+				});
+			}
+			var queueRows = data.queues.map(function(queue) {
+				var row = node("tr");
+				var detail = queue.name + " — " + queue.state + (queue.uri ? " (" + queue.uri + ")" : "");
+				row.appendChild(node("td", detail));
+				var controls = node("td");
+				controls.appendChild(actionButton("启用", "queue", queue.name, "enable"));
+				controls.appendChild(actionButton("停用", "queue", queue.name, "disable"));
+				controls.appendChild(actionButton("允许接收", "queue", queue.name, "accept"));
+				controls.appendChild(actionButton("暂停接收", "queue", queue.name, "reject"));
+				controls.appendChild(actionButton("删除", "queue", queue.name, "delete", true));
+				row.appendChild(controls); return row;
+			});
+			renderTable(document.getElementById("cups-queues"), ["队列 / 状态", "操作"], queueRows);
+			var jobs = (data.jobs || "").trim().split(/\r?\n/).filter(Boolean);
+			var jobRows = jobs.map(function(line) {
+				var row = node("tr"), id = line.trim().split(/\s+/)[0];
+				row.appendChild(node("td", line));
+				var controls = node("td");
+				var cancel = node("button", "取消任务", "cbi-button cbi-button-negative");
+				cancel.type = "button";
+				cancel.addEventListener("click", function() {
+					request({ action: "cancel", job: id }).then(function(result) {
+						showMessage(result.message, false); refresh();
+					}).catch(function(error) { showMessage(error.message, true); });
+				});
+				controls.appendChild(cancel); row.appendChild(controls); return row;
+			});
+			renderTable(document.getElementById("cups-jobs"), ["任务", "操作"], jobRows);
+			document.getElementById("cups-log").textContent = data.log || "暂无日志";
+		}).catch(function(error) { showMessage("读取 CUPS 状态失败：" + error.message, true); });
+	}
+	document.getElementById("cups-refresh").addEventListener("click", refresh);
+	document.querySelectorAll("[data-service]").forEach(function(button) {
+		button.addEventListener("click", function() {
+			request({ action: "service", operation: button.getAttribute("data-service") }).then(function(data) {
+				showMessage(data.message, false); refresh();
+			}).catch(function(error) { showMessage(error.message, true); });
+		});
+	});
+	document.getElementById("cups-add-form").addEventListener("submit", function(event) {
+		event.preventDefault();
+		var form = new FormData(event.target);
+		request({ action: "add", name: form.get("name"), uri: form.get("uri"), driver: form.get("driver") })
+			.then(function(data) { showMessage(data.message, false); event.target.reset(); refresh(); })
+			.catch(function(error) { showMessage(error.message, true); });
+	});
+	refresh();
+})();
+</script>
+<%+footer%>
