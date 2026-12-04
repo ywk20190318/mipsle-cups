@@ -190,7 +190,7 @@ jobs:
             "cups-2.2.12-r1.apk|cups|2.2.12-r1|mipsel_24kc" \
             "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1|mipsel_24kc" \
             "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1|mipsel_24kc" \
-            "luci-app-cups-1.0-r1.apk|luci-app-cups|1.0-r1|mipsel_24kc"; do
+            "luci-app-cups-1.0-r2.apk|luci-app-cups|1.0-r2|mipsel_24kc"; do
             IFS='|' read -r APK PKG VERSION ARCH <<< "$spec"
             FILE="$OUT/$APK"
             test -s "$FILE"
@@ -279,10 +279,13 @@ jobs:
           done
 
           UI="$CHECK/luci-app-cups"
+          test -s "$UI/usr/share/luci/menu.d/luci-app-cups.json"
           test -s "$UI/usr/lib/lua/luci/controller/cups.lua"
           test -s "$UI/usr/lib/lua/luci/view/cups/index.htm"
           luac5.1 -p "$UI/usr/lib/lua/luci/controller/cups.lua"
-          grep -Fq 'entry({"admin", "services", "cups"}' "$UI/usr/lib/lua/luci/controller/cups.lua"
+          python3 -m json.tool "$UI/usr/share/luci/menu.d/luci-app-cups.json" >/dev/null
+          grep -Fq '"admin/services/cups"' "$UI/usr/share/luci/menu.d/luci-app-cups.json"
+          grep -Fq '"type": "template"' "$UI/usr/share/luci/menu.d/luci-app-cups.json"
           grep -Fq "USB 打印机" "$UI/usr/lib/lua/luci/view/cups/index.htm"
 
           echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
