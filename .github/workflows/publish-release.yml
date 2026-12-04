@@ -1,150 +1,133 @@
 name: Publish MIPSLE printer packages to GitHub Releases
 
 on:
-  workflow_dispatch:
-    inputs:
-      release_version:
-        description: "Release version without the v prefix (for example: 1.0.1)"
-        required: true
-        type: string
-        default: "1.0.1"
+  workflow_run:
+    workflows: ["MIPSLE SDK bootstrap and package build"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: publish-mipsle-cups-release-${{ inputs.release_version || github.run_id }}
+  group: publish-mipsle-cups-release
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish APKs from the matching successful build
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    name: Auto-version and publish validated packages
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
-      - name: Validate release version and source branch
-        env:
-          RELEASE_VERSION: ${{ inputs.release_version }}
-          GITHUB_REF: ${{ github.ref }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Releases must be dispatched from the main branch."
-            exit 1
-          fi
-          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Invalid release version: $RELEASE_VERSION (expected MAJOR.MINOR.PATCH, without v)"
-            exit 1
-          fi
-          echo "Release version: v$RELEASE_VERSION"
-
-      - name: Wait for the matching SDK build
-        id: build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ github.sha }}
-          REPOSITORY: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          RUN_ID=""
-          for attempt in $(seq 1 180); do
-            RUN_JSON="$(gh api "repos/$REPOSITORY/actions/workflows/sdk-bootstrap.yml/runs?branch=main&event=push&per_page=30")"
-            MATCH="$(printf '%s' "$RUN_JSON" | jq -r --arg sha "$EXPECTED_SHA" '.workflow_runs[] | select(.head_sha == $sha) | [.id, .status, (.conclusion // "")] | @tsv' | head -n1)"
-            if [ -n "$MATCH" ]; then
-              read -r RUN_ID STATUS CONCLUSION <<< "$MATCH"
-              echo "Build run $RUN_ID: $STATUS / $CONCLUSION"
-              if [ "$STATUS" = "completed" ]; then
-                if [ "$CONCLUSION" != "success" ]; then
-                  echo "::error::Matching package build did not succeed ($CONCLUSION)"
-                  exit 1
-                fi
-                echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-            fi
-            sleep 30
-          done
-          echo "::error::Timed out waiting for the matching SDK build"
-          exit 1
-
-      - name: Download and validate the four APKs from the matching build
+      - name: Verify this is the latest successful main build
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RUN_ID: ${{ steps.build.outputs.run_id }}
+          BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BUILD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_BRANCH" != "main" ]; then
+            echo "Ignoring build from branch: $BUILD_BRANCH"
+            exit 1
+          fi
+          MAIN_SHA="$(gh api "repos/$REPOSITORY/commits/main" --jq .sha)"
+          if [ "$MAIN_SHA" != "$BUILD_SHA" ]; then
+            echo "Ignoring stale build $BUILD_SHA; current main is $MAIN_SHA"
+            exit 1
+          fi
+          echo "build_sha=$BUILD_SHA" >> "$GITHUB_OUTPUT"
+          echo "build_run_id=${{ github.event.workflow_run.id }}" >> "$GITHUB_OUTPUT"
+
+      - name: Download and validate build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
+          BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/release-assets"
           mkdir -p "$OUT"
-          gh run download "$RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
-          echo "Downloaded artifact from matching successful build run $RUN_ID"
+          gh run download "$BUILD_RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
+
           test -s "$OUT/cups-2.2.12-r2.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
-          LUCI_APK="$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
+          LUCI_APK="$(find "$OUT" -maxdepth 1 -type f -name 'luci-app-cups*.apk' -print -quit)"
           test -n "$LUCI_APK" && test -s "$LUCI_APK"
           test -s "$OUT/VALIDATION-REPORT.txt"
           grep -Fq "PASS" "$OUT/VALIDATION-REPORT.txt"
+          grep -Fq "Four APKs validated" "$OUT/VALIDATION-REPORT.txt"
+
           (
             cd "$OUT"
             sha256sum *.apk > SHA256SUMS
             sha256sum -c SHA256SUMS
             {
-              echo "Project: $REPOSITORY"
-              echo "Release version: v${{ inputs.release_version }}"
-              echo "Source commit: $GITHUB_SHA"
+              echo "Source commit: $BUILD_SHA"
+              echo "Build run: $BUILD_RUN_ID"
               echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
-              echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI (version recorded in APK metadata)"
-              echo "Build: GitHub Actions SDK cross-compilation succeeded"
-              echo "Host-side PXL injector test: passed"
-              echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
-              echo "Physical HP LaserJet 1010 print test: NOT YET COMPLETED"
-              echo "Android/Mopria end-to-end test: NOT YET COMPLETED"
+              echo "Package validation: PASS"
+              echo "Physical HP LaserJet 1010 print test: NOT VERIFIED"
+              echo "Android/Mopria end-to-end test: NOT VERIFIED"
             } > BUILD-REPORT.txt
           )
-          ls -lh "$OUT"
 
-      - name: Create a new GitHub Release (never overwrite)
+      - name: Calculate next patch release version
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RELEASE_VERSION: ${{ inputs.release_version }}
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v$RELEASE_VERSION"
-          OUT="$RUNNER_TEMP/release-assets"
-          NOTES="$RUNNER_TEMP/release-notes.md"
-
-          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $TAG already exists. Refusing to overwrite an existing release or its assets."
+          TAGS="$(gh api --paginate "repos/$REPOSITORY/tags?per_page=100" --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V || true)"
+          LATEST="$(printf '%s\n' "$TAGS" | tail -n1)"
+          if [ -z "$LATEST" ]; then
+            NEXT="v1.0.0"
+          else
+            VERSION="${LATEST#v}"
+            IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+            NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+          if gh release view "$NEXT" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Calculated release $NEXT already exists; refusing to overwrite."
             exit 1
           fi
+          echo "tag=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "Automatically selected release version: $NEXT"
 
+      - name: Create immutable versioned GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/release-assets"
+          NOTES="$RUNNER_TEMP/release-notes.md"
           cat > "$NOTES" <<EOF
           ## MIPSLE CUPS and HP LaserJet 1010 packages
 
           Release: $TAG
+          Source commit: $BUILD_SHA
+          Target: OpenWrt 25.12.5, ramips/mt7621, mipsel_24kc.
 
-          Target: OpenWrt 25.12.5, ramips/mt7621, mipsel_24kc (MIPS little-endian, musl soft-float).
+          This release was generated automatically after the matching main-branch SDK build and package validation completed successfully.
 
-          Included APKs:
-          - `cups-2.2.12-r2.apk`
-          - `ghostscript-10.08.0-r1.apk`
-          - `hp1010-driver-1.0-r1.apk`
-          - LuCI CUPS management interface APK (version recorded in APK metadata)
+          Package metadata, APK payloads, target architecture, CUPS shared libraries and required exported symbols, dependency metadata, shell syntax, and LuCI payload checks are recorded in `VALIDATION-REPORT.txt`.
 
-          See `BUILD-REPORT.txt`, `VALIDATION-REPORT.txt`, and `SHA256SUMS` attached to this release.
+          **Hardware status:** physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery are not verified by CI. A successful build is not a claim of successful physical printing.
 
-          **Validation status:** packages must pass the matching SDK build and package validation workflow before publication. Physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery are separate device-level tests and are not implied by a successful build.
-
-          After installing the LuCI package, open **Services → Printer Management** in LuCI.
-
-          Read the Chinese and English installation notes and porting guide in the repository README.
+          See `BUILD-REPORT.txt` and `SHA256SUMS`.
           EOF
 
           gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages $TAG" --notes-file "$NOTES"
