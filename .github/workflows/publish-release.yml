@@ -1,132 +1,154 @@
 name: Publish MIPSLE printer packages to GitHub Releases
 
 on:
-  push:
+  workflow_run:
+    workflows: ["MIPSLE SDK bootstrap and package build"]
+    types: [completed]
     branches: [main]
-    paths:
-      - ".github/workflows/publish-release.yml"
-      - ".github/workflows/sdk-bootstrap.yml"
-      - "README.md"
-      - "README_EN.md"
-      - "docs/**"
-      - "package/**"
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: publish-mipsle-cups-release-${{ github.sha }}
+  group: publish-mipsle-cups-release
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish APKs from the matching successful build
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    name: Auto-version and publish validated packages
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
-      - name: Wait for the matching SDK build
-        id: build
+      - name: Verify this is the latest successful main build
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ github.sha }}
           REPOSITORY: ${{ github.repository }}
+          BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BUILD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         shell: bash
         run: |
           set -euo pipefail
-          RUN_ID=""
-          for attempt in $(seq 1 180); do
-            RUN_JSON="$(gh api "repos/$REPOSITORY/actions/workflows/sdk-bootstrap.yml/runs?branch=main&event=push&per_page=30")"
-            MATCH="$(printf '%s' "$RUN_JSON" | jq -r --arg sha "$EXPECTED_SHA" '.workflow_runs[] | select(.head_sha == $sha) | [.id, .status, (.conclusion // "")] | @tsv' | head -n1)"
-            if [ -n "$MATCH" ]; then
-              read -r RUN_ID STATUS CONCLUSION <<< "$MATCH"
-              echo "Build run $RUN_ID: $STATUS / $CONCLUSION"
-              if [ "$STATUS" = "completed" ]; then
-                if [ "$CONCLUSION" != "success" ]; then
-                  echo "::error::Matching package build did not succeed ($CONCLUSION)"
-                  exit 1
-                fi
-                echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-            fi
-            sleep 30
-          done
-          echo "::error::Timed out waiting for the matching SDK build"
-          exit 1
+          if [ "$BUILD_BRANCH" != "main" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Ignoring build from branch: $BUILD_BRANCH"
+            exit 0
+          fi
+          MAIN_SHA="$(gh api "repos/$REPOSITORY/commits/main" --jq .sha)"
+          if [ "$MAIN_SHA" != "$BUILD_SHA" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Ignoring stale build $BUILD_SHA; current main is $MAIN_SHA"
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "build_sha=$BUILD_SHA" >> "$GITHUB_OUTPUT"
+          echo "build_run_id=${{ github.event.workflow_run.id }}" >> "$GITHUB_OUTPUT"
 
-      - name: Download the four APKs from the matching build
+      - name: Download and validate build artifact
+        if: ${{ steps.source.outputs.publish == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          RUN_ID: ${{ steps.build.outputs.run_id }}
+          BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
+          BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/release-assets"
           mkdir -p "$OUT"
-          gh run download "$RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
-          echo "Downloaded artifact from matching successful build run $RUN_ID"
+          gh run download "$BUILD_RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
+
           test -s "$OUT/cups-2.2.12-r2.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
-          test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
+          LUCI_APK="$(find "$OUT" -maxdepth 1 -type f -name 'luci-app-cups*.apk' -print -quit)"
+          test -n "$LUCI_APK" && test -s "$LUCI_APK"
           test -s "$OUT/VALIDATION-REPORT.txt"
           grep -Fq "PASS" "$OUT/VALIDATION-REPORT.txt"
+          grep -Fq "Four APKs validated" "$OUT/VALIDATION-REPORT.txt"
+
           (
             cd "$OUT"
             sha256sum *.apk > SHA256SUMS
             sha256sum -c SHA256SUMS
             {
-              echo "Project: $REPOSITORY"
-              echo "Release version: v1.0.1"
-              echo "Source commit: $GITHUB_SHA"
+              echo "Source commit: $BUILD_SHA"
+              echo "Build run: $BUILD_RUN_ID"
               echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
-              echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r2"
-              echo "Build: GitHub Actions SDK cross-compilation succeeded"
-              echo "Host-side PXL injector test: passed"
-              echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
-              echo "Physical HP LaserJet 1010 print test: NOT YET COMPLETED"
-              echo "Android/Mopria end-to-end test: NOT YET COMPLETED"
+              echo "Package validation: PASS"
+              echo "Physical HP LaserJet 1010 print test: NOT VERIFIED"
+              echo "Android/Mopria end-to-end test: NOT VERIFIED"
             } > BUILD-REPORT.txt
           )
-          ls -lh "$OUT"
 
-      - name: Create or update the GitHub Release
+      - name: Calculate next patch release version
+        if: ${{ steps.source.outputs.publish == 'true' }}
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v1.0.1"
+          TAGS="$(gh api --paginate "repos/$REPOSITORY/tags?per_page=100" --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V || true)"
+          LATEST="$(printf '%s\n' "$TAGS" | tail -n1)"
+          if [ -z "$LATEST" ]; then
+            NEXT="v1.0.0"
+          else
+            VERSION="${LATEST#v}"
+            IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+            NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+          if gh release view "$NEXT" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Calculated release $NEXT already exists; refusing to overwrite."
+            exit 1
+          fi
+          echo "tag=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "Automatically selected release version: $NEXT"
+
+      - name: Create immutable versioned GitHub Release
+        if: ${{ steps.source.outputs.publish == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
           OUT="$RUNNER_TEMP/release-assets"
           NOTES="$RUNNER_TEMP/release-notes.md"
-          cat > "$NOTES" <<'EOF'
-          ## MIPSLE CUPS and HP LaserJet 1010 packages — v1.0.1
+          cat > "$NOTES" <<EOF
+          ## MIPSLE CUPS and HP LaserJet 1010 packages
 
-          This is a new refactor iteration. Each subsequent refactor release must increment the patch version (v1.0.2, v1.0.3, ...), rather than overwriting an earlier release.
+          Release: $TAG
+          Source commit: $BUILD_SHA
+          Target: OpenWrt 25.12.5, ramips/mt7621, mipsel_24kc.
 
-          Target: OpenWrt 25.12.5, ramips/mt7621, mipsel_24kc (MIPS little-endian, musl soft-float).
+          This release was generated automatically after the matching main-branch SDK build and package validation completed successfully.
 
-          Included APKs:
-          - `cups-2.2.12-r2.apk`
-          - `ghostscript-10.08.0-r1.apk`
-          - `hp1010-driver-1.0-r1.apk`
-          - `luci-app-cups` (native LuCI printer management interface)
+          Package metadata, APK payloads, target architecture, CUPS shared libraries and required exported symbols, dependency metadata, shell syntax, and LuCI payload checks are recorded in `VALIDATION-REPORT.txt`.
 
-          See `BUILD-REPORT.txt`, `VALIDATION-REPORT.txt`, and `SHA256SUMS` attached to this release.
+          **Hardware status:** physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery are not verified by CI. A successful build is not a claim of successful physical printing.
 
-          **Validation status:** all four packages cross-compiled successfully with the matching official OpenWrt SDK, and the HP1010 PCL-XL injector passed its host-side test. Physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery have not yet been verified. Do not treat this release as proof of physical printer compatibility.
-
-          After installing `luci-app-cups`, open **Services → Printer Management** in LuCI.
-
-          Read the Chinese and English installation notes and porting guide in the repository README.
+          See `BUILD-REPORT.txt` and `SHA256SUMS`.
           EOF
 
-          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.1" --notes-file "$NOTES" --latest
+          gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages $TAG" --notes-file "$NOTES"
+
+      - name: Remove the known-broken v1.0.0 release and its assets
+        if: ${{ steps.source.outputs.publish == 'true' && steps.version.outputs.tag != 'v1.0.0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.0.0 --repo "$REPOSITORY" >/dev/null 2>&1; then
+            gh release delete v1.0.0 --repo "$REPOSITORY" --cleanup-tag --yes
+            echo "Removed withdrawn v1.0.0 release, its unusable assets, and tag."
           else
-            gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.1" --notes-file "$NOTES" --latest
+            echo "No v1.0.0 release remains; nothing to clean."
           fi
