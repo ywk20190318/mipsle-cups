@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: mipsle-cups-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -179,31 +179,86 @@ jobs:
           set -euo pipefail
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           CHECK="$RUNNER_TEMP/apk-validation"
+          APK_TOOL="$RUNNER_TEMP/sdk/staging_dir/host/bin/apk"
           mkdir -p "$CHECK"
+          test -x "$APK_TOOL"
+          "$APK_TOOL" --version
+
+          # OpenWrt 25.12 uses APK v3 (ADB containers), not gzip/tar archives.
+          # Use the exact apk-tools binary shipped with the matching SDK.
           for spec in \
             "cups-2.2.12-r1.apk|cups|2.2.12-r1|mipsel_24kc" \
             "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1|mipsel_24kc" \
             "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1|mipsel_24kc" \
-            "luci-app-cups_1.0-r1_all.apk|luci-app-cups|1.0-r1|all"; do
+            "luci-app-cups-1.0-r1.apk|luci-app-cups|1.0-r1|mipsel_24kc"; do
             IFS='|' read -r APK PKG VERSION ARCH <<< "$spec"
-            if [ ! -f "$OUT/$APK" ] && [ "$PKG" = "luci-app-cups" ]; then APK="$(basename "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)")"; fi
             FILE="$OUT/$APK"
             test -s "$FILE"
-            file "$FILE"
-            tar -tzf "$FILE" > "$CHECK/$APK.contents"
-            tar -xOzf "$FILE" .PKGINFO > "$CHECK/$APK.PKGINFO"
-            grep -Fx "pkgname = $PKG" "$CHECK/$APK.PKGINFO"
-            grep -Fx "pkgver = $VERSION" "$CHECK/$APK.PKGINFO"
-            grep -Fx "arch = $ARCH" "$CHECK/$APK.PKGINFO"
-            echo "Metadata PASS: $APK"
+            MAGIC="$(head -c 4 "$FILE")"
+            if [ "$MAGIC" != "ADBd" ]; then
+              echo "::error::Invalid OpenWrt APK v3 magic for $APK: $MAGIC"
+              exit 1
+            fi
+            "$APK_TOOL" --allow-untrusted adbdump --format json "$FILE" > "$CHECK/$APK.json"
+            python3 - "$CHECK/$APK.json" "$PKG" "$VERSION" "$ARCH" <<'PY'
+          import json, sys
+          path, expected_name, expected_version, expected_arch = sys.argv[1:]
+          data = json.load(open(path, encoding="utf-8"))
+          def find_info(node):
+              if isinstance(node, dict):
+                  if all(k in node for k in ("name", "version", "arch")):
+                      if node["name"] == expected_name:
+                          return node
+                  for value in node.values():
+                      found = find_info(value)
+                      if found is not None:
+                          return found
+              elif isinstance(node, list):
+                  for value in node:
+                      found = find_info(value)
+                      if found is not None:
+                          return found
+              return None
+          info = find_info(data)
+          if info is None:
+              raise SystemExit(f"Cannot find APK metadata for {expected_name}: {data!r}")
+          actual = (str(info["name"]), str(info["version"]), str(info["arch"]))
+          expected = (expected_name, expected_version, expected_arch)
+          if actual != expected:
+              raise SystemExit(f"APK metadata mismatch: expected {expected}, got {actual}")
+          print(f"APK metadata PASS: {actual}")
+          PY
+            DEST="$CHECK/$PKG"
+            mkdir -p "$DEST"
+            "$APK_TOOL" --allow-untrusted extract --no-chown --destination "$DEST" "$FILE"
           done
 
-          HP="$CHECK/hp1010"
-          mkdir -p "$HP"
-          tar -xzf "$OUT/hp1010-driver-1.0-r1.apk" -C "$HP"
-          for dep in cups ghostscript avahi-daemon; do
-            grep -Fx "depend = $dep" "$CHECK/hp1010-driver-1.0-r1.apk.PKGINFO"
-          done
+          python3 - "$CHECK/hp1010-driver-1.0-r1.apk.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          def find_info(node):
+              if isinstance(node, dict):
+                  if all(k in node for k in ("name", "version", "arch")) and node["name"] == "hp1010-driver":
+                      return node
+                  for value in node.values():
+                      found = find_info(value)
+                      if found is not None: return found
+              elif isinstance(node, list):
+                  for value in node:
+                      found = find_info(value)
+                      if found is not None: return found
+              return None
+          info = find_info(data)
+          deps = info.get("depends", []) if info else []
+          if isinstance(deps, str): deps = deps.split()
+          deps = {str(x).lstrip("!") for x in deps}
+          required = {"cups", "ghostscript", "avahi-daemon"}
+          missing = required - deps
+          if missing: raise SystemExit("HP1010 dependency metadata missing: " + ", ".join(sorted(missing)))
+          print("HP1010 dependency metadata PASS")
+          PY
+
+          HP="$CHECK/hp1010-driver"
           test -s "$HP/usr/lib/cups/filter/hp1010-filter"
           test -s "$HP/usr/lib/cups/filter/pxl1010-inject"
           test -s "$HP/usr/share/cups/model/HP-LaserJet_1010-PXL1010.ppd"
@@ -212,10 +267,7 @@ jobs:
           sh -n "$HP/usr/lib/cups/filter/hp1010-filter"
           sh -n "$HP/usr/sbin/install-hp1010.sh"
 
-          for APK in "$OUT"/*.apk; do
-            DEST="$CHECK/$(basename "$APK" .apk)"
-            mkdir -p "$DEST"
-            tar -xzf "$APK" -C "$DEST"
+          for DEST in "$CHECK/cups" "$CHECK/ghostscript" "$CHECK/hp1010-driver" "$CHECK/luci-app-cups"; do
             while IFS= read -r -d '' ELF; do
               readelf -h "$ELF" | grep -q 'Machine:.*MIPS' || {
                 echo "::error::Non-MIPS ELF found: $ELF"
@@ -225,16 +277,15 @@ jobs:
               file -b "$F" | grep -q '^ELF ' && printf '%s\0' "$F"
             done)
           done
+
           UI="$CHECK/luci-app-cups"
-          mkdir -p "$UI"
-          UI_APK="$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
-          tar -xzf "$UI_APK" -C "$UI"
           test -s "$UI/usr/lib/lua/luci/controller/cups.lua"
           test -s "$UI/usr/lib/lua/luci/view/cups/index.htm"
           luac5.1 -p "$UI/usr/lib/lua/luci/controller/cups.lua"
           grep -Fq "admin/services/cups" "$UI/usr/lib/lua/luci/controller/cups.lua"
           grep -Fq "USB 打印机" "$UI/usr/lib/lua/luci/view/cups/index.htm"
-          echo "Four APKs validated: metadata, architecture, MIPS ELF, HP1010 payload/dependencies, shell syntax, LuCI controller syntax and UI payload: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
+
+          echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
 
       - name: Upload MIPSLE package artifacts
         uses: actions/upload-artifact@v4
