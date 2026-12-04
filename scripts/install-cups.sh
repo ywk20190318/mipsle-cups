@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 VERSION="v1.0.0"
-BASE="https://github.com/ywk20190318/mipsle-cups/releases/download/${VERSION}"
+GITHUB_BASE="https://github.com/ywk20190318/mipsle-cups/releases/download/${VERSION}"
+PROXY="https://gh-proxy.com/"
 DIR="/tmp/cups-install"
 mkdir -p "$DIR"; cd "$DIR"
 echo "=== CUPS + HP1010 一键安装 ==="
@@ -17,26 +18,21 @@ ghostscript-10.08.0-r1.apk dbedadb3560a66202990e01cd2ba88e7d9b2fe0389316616a44c8
 hp1010-driver-1.0-r1.apk 72ed93b3983602dadddad3675884edaaf8dc79d6da290d6a516d253930289adc
 luci-app-cups-1.0-r1.apk f84e1dee68465476918c951dfbfa5abd4ad2c58610100b787d7c6faea69ab9ac
 "
-# 代理优先，GitHub 官方地址最后兜底；每条线路下载后立即校验 SHA256
-MIRRORS="https://ghfast.top/ https://ghproxy.net/ https://gh-proxy.com/ https://mirror.ghproxy.com/ https://gh.llkk.cc/ DIRECT"
+# 所有 GitHub Release 文件统一通过 gh-proxy.com 下载；下载后立即校验 SHA256
 download_one() {
- file="$1"; expected="$2"; tmp="${file}.part"; rm -f "$tmp"
- for mirror in $MIRRORS; do
-  if [ "$mirror" = "DIRECT" ]; then url="${BASE}/${file}"; else url="${mirror}${BASE}/${file}"; fi
-  echo "下载 $file：$mirror"
-  rm -f "$tmp"
-  if wget -T 180 -t 2 -O "$tmp" "$url" && [ -s "$tmp" ]; then
-   actual="$(sha256sum "$tmp" | awk '{print $1}')"
-   if [ "$actual" = "$expected" ]; then mv "$tmp" "$file"; echo "[下载并校验通过] $file"; return 0; fi
-   echo "[校验失败，切换线路] $mirror"
-  else
-   echo "[下载失败，切换线路] $mirror"
-  fi
- done
+ file="$1"; expected="$2"; tmp="${file}.part"; url="${PROXY}${GITHUB_BASE}/${file}"; rm -f "$tmp"
+ echo "通过 gh-proxy.com 下载：$file"
+ if wget -T 180 -t 2 -O "$tmp" "$url" && [ -s "$tmp" ]; then
+  actual="$(sha256sum "$tmp" | awk '{print $1}')"
+  if [ "$actual" = "$expected" ]; then mv "$tmp" "$file"; echo "[下载并校验通过] $file"; return 0; fi
+  echo "[SHA256 校验失败] $file：期望 $expected，实际 $actual"
+ else
+  echo "[代理下载失败] $file：$url"
+ fi
  rm -f "$tmp"
- echo "所有下载线路均失败或文件校验不通过：$file"; return 1
+ echo "下载失败或 SHA256 校验不通过：$file"; return 1
 }
-echo "[1/4] 通过代理轮询下载并校验四个 APK"
+echo "[1/4] 通过 gh-proxy.com 下载并校验四个 APK"
 printf '%s\n' "$FILES" | while read -r file hash; do
  [ -n "${file:-}" ] || continue
  download_one "$file" "$hash"
