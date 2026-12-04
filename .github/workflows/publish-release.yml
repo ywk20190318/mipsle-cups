@@ -1,22 +1,20 @@
 name: Publish MIPSLE printer packages to GitHub Releases
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/publish-release.yml"
-      - ".github/workflows/sdk-bootstrap.yml"
-      - "README.md"
-      - "README_EN.md"
-      - "docs/**"
-      - "package/**"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Release version without the v prefix (for example: 1.0.1)"
+        required: true
+        type: string
+        default: "1.0.1"
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: publish-mipsle-cups-release-${{ github.sha }}
+  group: publish-mipsle-cups-release-${{ inputs.release_version || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -25,6 +23,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      - name: Validate release version and source branch
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          GITHUB_REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases must be dispatched from the main branch."
+            exit 1
+          fi
+          if ! [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release version: $RELEASE_VERSION (expected MAJOR.MINOR.PATCH, without v)"
+            exit 1
+          fi
+          echo "Release version: v$RELEASE_VERSION"
+
       - name: Wait for the matching SDK build
         id: build
         env:
@@ -55,7 +70,7 @@ jobs:
           echo "::error::Timed out waiting for the matching SDK build"
           exit 1
 
-      - name: Download the four APKs from the matching build
+      - name: Download and validate the four APKs from the matching build
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -70,7 +85,8 @@ jobs:
           test -s "$OUT/cups-2.2.12-r2.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
-          test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
+          LUCI_APK="$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
+          test -n "$LUCI_APK" && test -s "$LUCI_APK"
           test -s "$OUT/VALIDATION-REPORT.txt"
           grep -Fq "PASS" "$OUT/VALIDATION-REPORT.txt"
           (
@@ -79,9 +95,10 @@ jobs:
             sha256sum -c SHA256SUMS
             {
               echo "Project: $REPOSITORY"
+              echo "Release version: v${{ inputs.release_version }}"
               echo "Source commit: $GITHUB_SHA"
               echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
-              echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r2"
+              echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI (version recorded in APK metadata)"
               echo "Build: GitHub Actions SDK cross-compilation succeeded"
               echo "Host-side PXL injector test: passed"
               echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
@@ -91,18 +108,27 @@ jobs:
           )
           ls -lh "$OUT"
 
-      - name: Create or update the GitHub Release
+      - name: Create a new GitHub Release (never overwrite)
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v1.0.0"
+          TAG="v$RELEASE_VERSION"
           OUT="$RUNNER_TEMP/release-assets"
           NOTES="$RUNNER_TEMP/release-notes.md"
-          cat > "$NOTES" <<'EOF'
+
+          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Refusing to overwrite an existing release or its assets."
+            exit 1
+          fi
+
+          cat > "$NOTES" <<EOF
           ## MIPSLE CUPS and HP LaserJet 1010 packages
+
+          Release: $TAG
 
           Target: OpenWrt 25.12.5, ramips/mt7621, mipsel_24kc (MIPS little-endian, musl soft-float).
 
@@ -110,20 +136,15 @@ jobs:
           - `cups-2.2.12-r2.apk`
           - `ghostscript-10.08.0-r1.apk`
           - `hp1010-driver-1.0-r1.apk`
-          - `luci-app-cups` (native LuCI printer management interface)
+          - LuCI CUPS management interface APK (version recorded in APK metadata)
 
           See `BUILD-REPORT.txt`, `VALIDATION-REPORT.txt`, and `SHA256SUMS` attached to this release.
 
-          **Validation status:** all four packages cross-compiled successfully with the matching official OpenWrt SDK, and the HP1010 PCL-XL injector passed its host-side test. Physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery have not yet been verified. Do not treat this release as proof of physical printer compatibility.
+          **Validation status:** packages must pass the matching SDK build and package validation workflow before publication. Physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery are separate device-level tests and are not implied by a successful build.
 
-          After installing `luci-app-cups`, open **Services → Printer Management** in LuCI.
+          After installing the LuCI package, open **Services → Printer Management** in LuCI.
 
           Read the Chinese and English installation notes and porting guide in the repository README.
           EOF
 
-          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.0" --notes-file "$NOTES" --latest
-          else
-            gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.0" --notes-file "$NOTES" --latest
-          fi
+          gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages $TAG" --notes-file "$NOTES"
