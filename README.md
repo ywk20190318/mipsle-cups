@@ -4,17 +4,18 @@
 
 这是一个独立的 OpenWrt 软件包项目，为 **京东云 RE-SP-01B（MediaTek MT7621）** 构建 MIPS little-endian（MIPSLE）打印服务组件。目标平台为 OpenWrt 25.12.5、`ramips/mt7621`、`mipsel_24kc`、musl soft-float。
 
-> **重要状态说明：** 当前三个 APK 已在官方 OpenWrt SDK 中成功交叉编译。CI 还包含 HP1010 PCL-XL 注入器的主机端测试。由于尚未连接真实 HP LaserJet 1010 完成出纸测试，本项目不宣称该型号已经通过真实硬件验收。其他打印机也不能仅凭安装这些包就认为受支持。
+> **重要状态说明：** 项目现包含四个 APK：CUPS、Ghostscript、HP1010 驱动和 LuCI 图形管理界面。SDK 构建及界面静态检查由 GitHub Actions 验证；CI 还包含 HP1010 PCL-XL 注入器的主机端测试。由于尚未连接真实 HP LaserJet 1010 完成出纸测试，本项目不宣称该型号已经通过真实硬件验收。其他打印机也不能仅凭安装这些包就认为受支持。
 
 ## 下载
 
-请从 [GitHub Releases](https://github.com/ywk20190318/mipsle-cups/releases) 下载对应版本的三个 APK：
+请从 [GitHub Releases](https://github.com/ywk20190318/mipsle-cups/releases) 下载对应版本的四个 APK：
 
 | 软件包 | 用途 |
 |---|---|
 | `cups-2.2.12-r1.apk` | CUPS 打印服务、IPP 服务端、USB 后端和命令行工具 |
 | `ghostscript-10.08.0-r1.apk` | PDF/PostScript 解释器；本项目 HP1010 过滤链使用其 `pxlmono` 输出设备 |
 | `hp1010-driver-1.0-r1.apk` | HP LaserJet 1010 专用 PPD、过滤器和 PCL-XL 会话序列注入器 |
+| `luci-app-cups` | LuCI 打印机管理页面：USB 设备发现、队列增删/启停、任务取消、服务控制和日志查看 |
 
 Release 同时提供 `SHA256SUMS` 校验文件。安装前请核对校验值，并确认设备架构为 `mipsel_24kc`。这些包不是通用的 OpenWrt 所有架构版本。
 
@@ -23,6 +24,7 @@ Release 同时提供 `SHA256SUMS` 校验文件。安装前请核对校验值，�
 - **CUPS 2.2.12**：打印调度、IPP、USB backend、命令行工具和 procd 服务脚本。
 - **Ghostscript 10.08.0**：PDF/PostScript 渲染；为 HP1010 的 PXL 兼容方案提供 `pxlmono`。
 - **HP1010 Driver 1.0**：HP LaserJet 1010 的 PPD、Ghostscript 调用包装器，以及在 PCL-XL 数据流中插入特定 8 字节会话序列的过滤器。
+- **LuCI CUPS 管理界面**：安装后在 LuCI 的“服务 → 打印机管理”中操作，无需直接使用命令行管理常见任务。
 - **Avahi 服务记录**：用于在局域网发布共享 IPP 队列的 DNS-SD 服务信息。是否能被 Android/Mopria 正确发现，仍需在实际网络环境验证。
 
 ## 适用范围与限制
@@ -41,11 +43,11 @@ HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其�
 
 ## 安装概览
 
-1. 从 Releases 下载三个 APK 和校验文件。
+1. 从 Releases 下载四个 APK 和校验文件。
 2. 将 APK 传到路由器，先核对 SHA256。
 3. 使用 OpenWrt 25.12 的 `apk` 安装，并处理软件源中的运行时依赖。
-4. 连接打印机，检查 USB 设备和 CUPS USB backend 是否识别。
-5. 创建打印队列，检查 PPD/filter 路径。
+4. 在 LuCI“服务 → 打印机管理”打开页面，确认 CUPS 服务状态和 USB 设备列表。
+5. 选择 USB 设备和驱动类型，创建打印队列；也可在页面中启停、删除队列及取消任务。
 6. 先打印简单 PDF，再测试多页 PDF；观察 CUPS error_log 和打印机面板/指示灯。
 7. 最后才验证局域网 IPP、Avahi/mDNS 和 Android 系统打印服务。
 
@@ -76,6 +78,7 @@ make defconfig
 make package/ghostscript/compile V=s -j2
 make package/cups/compile V=s -j2
 make package/hp1010/compile V=s -j2
+make package/luci-app-cups/compile V=s -j2
 ```
 
 不同 OpenWrt 分支、架构、libc/ABI 和包管理格式不可混用。切换目标平台时，必须重新下载对应 SDK 并重新编译全部依赖。
