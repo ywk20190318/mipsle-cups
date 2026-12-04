@@ -41,6 +41,35 @@ Release 同时提供 `SHA256SUMS` 校验文件。安装前请核对校验值，�
 
 HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其他相近型号的驱动直接当作兼容驱动。当前方案采用 Ghostscript `pxlmono` 加 HP1010 专用 PCL-XL 会话序列处理。不要把 HP LaserJet 1018/1020 的驱动支持情况套用到 1010。
 
+## 一键安装（推荐）
+
+当前版本：[v1.0.0 Release](https://github.com/ywk20190318/mipsle-cups/releases/tag/v1.0.0)。安装脚本：[scripts/install-cups.sh](scripts/install-cups.sh)。
+
+在路由器 SSH 中以 root 执行：
+
+```sh
+wget -O /tmp/install-cups.sh https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || \
+wget -O /tmp/install-cups.sh https://ghfast.top/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || \
+wget -O /tmp/install-cups.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || \
+wget -O /tmp/install-cups.sh https://ghproxy.net/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh
+chmod +x /tmp/install-cups.sh
+/tmp/install-cups.sh
+```
+
+安装器仅适用于 OpenWrt 25.12.5、`ramips/mt7621`、`mipsel_24kc`。它会下载四个 APK，使用脚本内固定的官方 SHA256 校验后才安装，并从系统软件源解析运行时依赖。路由器需能访问 OpenWrt 软件源。脚本仅在 `/tmp/cups-install` 下载文件，不格式化存储设备，也不写入 `/dev/mtd*`。
+
+### GitHub 下载代理地址
+
+脚本按顺序尝试 GitHub 直连，以及以下第三方下载代理：
+
+- GHFast：`https://ghfast.top/`
+- GH-Proxy：`https://gh-proxy.com/`
+- GHProxy：`https://ghproxy.net/`
+
+代理不是 GitHub 官方服务，可能因地区、限流或运营状态而暂时不可用；脚本会自动回退。无论使用哪条线路，APK 均须通过固定 SHA256 校验。不要通过公共代理传递私有仓库凭据。
+
+**安全与测试说明：** 不要从 WAN 暴露 CUPS TCP 631。构建和哈希校验通过不代表真实打印已验证；HP LaserJet 1010 出纸和 Android/Mopria 发现仍需实机测试。
+
 ## 安装概览
 
 1. 从 Releases 下载四个 APK 和校验文件。

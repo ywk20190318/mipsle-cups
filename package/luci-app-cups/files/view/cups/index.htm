@@ -18,7 +18,20 @@
 <p class="cups-muted"><%:通过 LuCI 管理 CUPS 服务、USB 打印机、打印队列和打印任务。%></p>
 <div id="cups-message" role="status"></div>
 
+
 <div class="cups-panel">
+	<h3>一键安装 / 下载安装脚本</h3>
+	<p>适用 OpenWrt 25.12.5、ramips/mt7621、mipsel_24kc。下载后在路由器 SSH 终端执行；安装器自动下载四个 APK 并校验固定 SHA256。</p>
+	<div class="cups-actions">
+		<a class="cbi-button cbi-button-action" href="https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh" target="_blank" rel="noreferrer">下载一键安装脚本</a>
+		<button class="cbi-button cbi-button-positive" type="button" id="cups-copy-install">复制 SSH 一键安装命令</button>
+	</div>
+	<textarea id="cups-install-command" readonly rows="5" style="width:100%;font-family:monospace">wget -O /tmp/install-cups.sh https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || wget -O /tmp/install-cups.sh https://ghfast.top/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || wget -O /tmp/install-cups.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || wget -O /tmp/install-cups.sh https://ghproxy.net/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh
+chmod +x /tmp/install-cups.sh && /tmp/install-cups.sh</textarea>
+	<p class="cups-muted">代理可能临时失效；安装器会自动回退并校验 APK。不会格式化存储设备或写入 /dev/mtd*。HP1010 真实出纸仍需实机验证。</p>
+	<p><a href="https://github.com/ywk20190318/mipsle-cups/releases/tag/v1.0.0" target="_blank" rel="noreferrer">查看 v1.0.0 Release 和全部安装包</a></p>
+</div>
+\n<div class="cups-panel">
 	<h3><%:CUPS 服务%></h3>
 	<p><strong id="cups-status"><%:正在读取状态…%></strong></p>
 	<div class="cups-actions">
@@ -164,6 +177,14 @@
 			document.getElementById("cups-log").textContent = data.log || "暂无日志";
 		}).catch(function(error) { showMessage("读取 CUPS 状态失败：" + error.message, true); });
 	}
+	document.getElementById("cups-copy-install").addEventListener("click", function() {
+		var command = document.getElementById("cups-install-command");
+		command.focus(); command.select();
+		try {
+			var copied = document.execCommand("copy");
+			showMessage(copied ? "安装命令已复制，请粘贴到路由器 SSH 终端执行。" : "请手动复制上方命令。", !copied);
+		} catch (error) { showMessage("请手动复制上方命令。", true); }
+	});
 	document.getElementById("cups-refresh").addEventListener("click", refresh);
 	document.querySelectorAll("[data-service]").forEach(function(button) {
 		button.addEventListener("click", function() {
