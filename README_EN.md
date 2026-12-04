@@ -4,17 +4,18 @@
 
 This is an independent OpenWrt package project for the **JDCloud RE-SP-01B (MediaTek MT7621)**. The target is OpenWrt 25.12.5, `ramips/mt7621`, `mipsel_24kc`, MIPS little-endian with musl soft-float ABI.
 
-> **Status:** All three APKs have successfully cross-compiled with the official OpenWrt SDK. CI also runs a host-side test for the HP1010 PCL-XL stream injector. The packages have **not** yet passed end-to-end printing on a physical HP LaserJet 1010. Other printer models are not supported merely by installing these packages.
+> **Status:** The project now contains four packages: CUPS, Ghostscript, the HP1010 driver, and a LuCI graphical management interface. GitHub Actions validates the SDK build and static UI payload; CI also runs a host-side test for the HP1010 PCL-XL stream injector. The packages have **not** yet passed end-to-end printing on a physical HP LaserJet 1010. Other printer models are not supported merely by installing these packages.
 
 ## Downloads
 
-Download the three APKs from [GitHub Releases](https://github.com/ywk20190318/mipsle-cups/releases):
+Download the four APKs from [GitHub Releases](https://github.com/ywk20190318/mipsle-cups/releases):
 
 | Package | Purpose |
 |---|---|
 | `cups-2.2.12-r1.apk` | CUPS scheduler/server, IPP service, USB backend, and command-line tools |
 | `ghostscript-10.08.0-r1.apk` | PDF/PostScript interpreter; the HP1010 filter uses its `pxlmono` device |
 | `hp1010-driver-1.0-r1.apk` | HP LaserJet 1010 PPD, filter wrapper, and PCL-XL session-sequence injector |
+| `luci-app-cups` | LuCI printer management page: USB discovery, queue add/delete/enable/disable, job cancellation, service controls, and logs |
 
 Each Release includes a `SHA256SUMS` file. Verify checksums before installation and confirm that your router uses `mipsel_24kc`. These are not universal OpenWrt packages for every architecture.
 
@@ -23,6 +24,7 @@ Each Release includes a `SHA256SUMS` file. Verify checksums before installation 
 - **CUPS 2.2.12**: print scheduler, IPP, USB backend, command-line tools, and procd service script.
 - **Ghostscript 10.08.0**: PDF/PostScript rendering and the `pxlmono` device used by the HP1010 compatibility path.
 - **HP1010 Driver 1.0**: HP LaserJet 1010 PPD, Ghostscript wrapper, and a filter that inserts the specific eight-byte PCL-XL session sequence.
+- **LuCI CUPS interface**: after installation, open **Services → Printer Management** in LuCI to manage common printing tasks.
 - **Avahi service record**: DNS-SD metadata for announcing a shared IPP queue on the LAN. Android/Mopria discovery and printing still require real-world validation.
 
 ## Target and limitations
@@ -41,11 +43,11 @@ The HP LaserJet 1010 is a host-based printer. A generic PCL5e driver or a driver
 
 ## Installation overview
 
-1. Download the three APKs and checksum file from Releases.
+1. Download the four APKs and checksum file from Releases.
 2. Transfer the APKs to the router and verify SHA256.
 3. Install them with OpenWrt 25.12's `apk` package manager and resolve runtime dependencies from compatible feeds.
-4. Connect the printer and check USB enumeration and the CUPS USB backend.
-5. Create the print queue and verify the PPD/filter paths.
+4. Open **Services → Printer Management** in LuCI and confirm CUPS status and detected USB devices.
+5. Select the USB device and driver, then create the queue. The page also supports queue enable/disable/delete and job cancellation.
 6. Print a simple PDF, then a multi-page PDF; inspect CUPS error logs and printer status.
 7. Only then test LAN IPP, Avahi/mDNS, and Android system print service discovery.
 
@@ -76,6 +78,7 @@ make defconfig
 make package/ghostscript/compile V=s -j2
 make package/cups/compile V=s -j2
 make package/hp1010/compile V=s -j2
+make package/luci-app-cups/compile V=s -j2
 ```
 
 Different OpenWrt releases, targets, architectures, libc/ABIs, and package formats are not interchangeable. Download the matching SDK and rebuild all dependencies when changing targets.
