@@ -88,3 +88,14 @@ Different OpenWrt releases, targets, architectures, libc/ABIs, and package forma
 Respect the upstream license of each component. Ghostscript is AGPL-3.0-only; consult the package metadata and upstream source for CUPS and the HP1010 filter licensing details. For a new printer model, include the exact model, evidence for its data stream, PPD/filter, dependencies, and reproducible test samples.
 
 Issues and reproducible test reports are welcome.
+
+
+## One-command installation
+
+On the router, as root:
+
+```sh
+wget -O /tmp/i.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh && sh /tmp/i.sh
+```
+
+The installer uses `https://gh-proxy.com/` consistently for the installer source and all four GitHub Release APK downloads. Each APK is checked against its pinned SHA256 before installation. OpenWrt package feeds used by `apk update` are not GitHub downloads and are accessed directly.
