@@ -83,7 +83,7 @@ jobs:
               echo "Packages: CUPS 2.2.12-r1; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1"
               echo "Build: GitHub Actions SDK cross-compilation succeeded"
               echo "Host-side PXL injector test: passed"
-          echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
+              echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
               echo "Physical HP LaserJet 1010 print test: NOT YET COMPLETED"
               echo "Android/Mopria end-to-end test: NOT YET COMPLETED"
             } > BUILD-REPORT.txt
@@ -118,8 +118,8 @@ jobs:
           EOF
 
           if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" --repo "$REPOSITORY" --clobber
+            gh release upload "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.0" --notes-file "$NOTES" --latest
           else
-            gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.0" --notes-file "$NOTES" --latest
+            gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.0" --notes-file "$NOTES" --latest
           fi
