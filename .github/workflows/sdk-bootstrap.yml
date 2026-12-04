@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mipsle-cups-build-${ github.ref }}
+  group: mipsle-cups-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
       - name: Install host tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends curl ca-certificates zstd file build-essential python3 rsync
+          sudo apt-get install -y --no-install-recommends curl ca-certificates zstd file build-essential python3 rsync lua5.1
 
       - name: Download and verify official SDK
         shell: bash
@@ -83,12 +83,14 @@ jobs:
         run: |
           set -euo pipefail
           SDK="$RUNNER_TEMP/sdk"
-          mkdir -p "$SDK/package/cups" "$SDK/package/hp1010" "$SDK/package/ghostscript"
+          mkdir -p "$SDK/package/cups" "$SDK/package/hp1010" "$SDK/package/ghostscript" "$SDK/package/luci-app-cups"
           cp -a package/cups/. "$SDK/package/cups/"
           cp -a package/hp1010/. "$SDK/package/hp1010/"
           cp -a package/ghostscript/. "$SDK/package/ghostscript/"
+          cp -a package/luci-app-cups/. "$SDK/package/luci-app-cups/"
           chmod +x "$SDK/package/cups/files/cupsd.init"
           chmod +x "$SDK/package/hp1010/files/hp1010-filter" "$SDK/package/hp1010/files/install-hp1010.sh"
+          luac5.1 -p "$SDK/package/luci-app-cups/files/controller/cups.lua"
 
       - name: Test HP1010 PXL stream injector on host
         shell: bash
@@ -142,19 +144,28 @@ jobs:
           cd "$RUNNER_TEMP/sdk"
           make package/hp1010/compile V=s -j2
 
+      - name: Build LuCI CUPS management interface package
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TERM=xterm
+          cd "$RUNNER_TEMP/sdk"
+          make package/luci-app-cups/compile V=s -j2
+
       - name: Collect package artifacts
         shell: bash
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           mkdir -p "$OUT"
-          find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups-*.apk' -o -name 'hp1010-driver-*.apk' -o -name 'ghostscript-*.apk' \) -exec cp -v {} "$OUT/" \;
+          find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups-*.apk' -o -name 'hp1010-driver-*.apk' -o -name 'ghostscript-*.apk' -o -name 'luci-app-cups*.apk' \) -exec cp -v {} "$OUT/" \;
           test -s "$OUT/cups-2.2.12-r1.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
+          test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
           COUNT="$(find "$OUT" -maxdepth 1 -name '*.apk' | wc -l)"
-          if [ "$COUNT" -ne 3 ]; then
-            echo "::error::Expected exactly 3 APKs, found $COUNT"
+          if [ "$COUNT" -ne 4 ]; then
+            echo "::error::Expected exactly 4 APKs, found $COUNT"
             find "$RUNNER_TEMP/sdk/bin/packages" -type f -name '*.apk' | sort
             exit 1
           fi
@@ -170,10 +181,12 @@ jobs:
           CHECK="$RUNNER_TEMP/apk-validation"
           mkdir -p "$CHECK"
           for spec in \
-            "cups-2.2.12-r1.apk|cups|2.2.12-r1" \
-            "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1" \
-            "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1"; do
-            IFS='|' read -r APK PKG VERSION <<< "$spec"
+            "cups-2.2.12-r1.apk|cups|2.2.12-r1|mipsel_24kc" \
+            "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1|mipsel_24kc" \
+            "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1|mipsel_24kc" \
+            "luci-app-cups_1.0-r1_all.apk|luci-app-cups|1.0-r1|all"; do
+            IFS='|' read -r APK PKG VERSION ARCH <<< "$spec"
+            if [ ! -f "$OUT/$APK" ] && [ "$PKG" = "luci-app-cups" ]; then APK="$(basename "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)")"; fi
             FILE="$OUT/$APK"
             test -s "$FILE"
             file "$FILE"
@@ -181,7 +194,7 @@ jobs:
             tar -xOzf "$FILE" .PKGINFO > "$CHECK/$APK.PKGINFO"
             grep -Fx "pkgname = $PKG" "$CHECK/$APK.PKGINFO"
             grep -Fx "pkgver = $VERSION" "$CHECK/$APK.PKGINFO"
-            grep -Fx "arch = mipsel_24kc" "$CHECK/$APK.PKGINFO"
+            grep -Fx "arch = $ARCH" "$CHECK/$APK.PKGINFO"
             echo "Metadata PASS: $APK"
           done
 
@@ -212,12 +225,21 @@ jobs:
               file -b "$F" | grep -q '^ELF ' && printf '%s\0' "$F"
             done)
           done
-          echo "APK metadata, MIPS ELF architecture, HP1010 payload/dependencies, and shell syntax checks: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
+          UI="$CHECK/luci-app-cups"
+          mkdir -p "$UI"
+          UI_APK="$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
+          tar -xzf "$UI_APK" -C "$UI"
+          test -s "$UI/usr/lib/lua/luci/controller/cups.lua"
+          test -s "$UI/usr/lib/lua/luci/view/cups/index.htm"
+          luac5.1 -p "$UI/usr/lib/lua/luci/controller/cups.lua"
+          grep -Fq "admin/services/cups" "$UI/usr/lib/lua/luci/controller/cups.lua"
+          grep -Fq "USB 打印机" "$UI/usr/lib/lua/luci/view/cups/index.htm"
+          echo "Four APKs validated: metadata, architecture, MIPS ELF, HP1010 payload/dependencies, shell syntax, LuCI controller syntax and UI payload: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
 
       - name: Upload MIPSLE package artifacts
         uses: actions/upload-artifact@v4
         with:
           name: mipsle-cups-hp1010-packages
-          path: ${ runner.temp }}/mipsle-cups-packages/
+          path: ${{ runner.temp }}/mipsle-cups-packages/
           if-no-files-found: error
           retention-days: 30
