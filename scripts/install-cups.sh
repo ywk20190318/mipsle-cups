@@ -17,7 +17,7 @@ ghostscript-10.08.0-r1.apk dbedadb3560a66202990e01cd2ba88e7d9b2fe0389316616a44c8
 hp1010-driver-1.0-r1.apk 72ed93b3983602dadddad3675884edaaf8dc79d6da290d6a516d253930289adc
 luci-app-cups-1.0-r1.apk f84e1dee68465476918c951dfbfa5abd4ad2c58610100b787d7c6faea69ab9ac
 "
-MIRRORS="DIRECT https://ghfast.top https://gh-proxy.com https://ghproxy.net"
+MIRRORS="DIRECT https://ghfast.top/ https://gh-proxy.com/ https://ghproxy.net/"
 download_one() {
  file="$1"; tmp="${file}.part"; rm -f "$tmp"
  for mirror in $MIRRORS; do
