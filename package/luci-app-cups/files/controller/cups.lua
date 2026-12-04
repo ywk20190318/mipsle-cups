@@ -2,6 +2,7 @@ module("luci.controller.cups", package.seeall)
 
 local http = require "luci.http"
 local sys = require "luci.sys"
+local fs = require "nixio.fs"
 
 function index()
 	entry({"admin", "services", "cups"}, template("cups/index"), _("打印机管理"), 60).dependent = false
@@ -105,7 +106,7 @@ function api()
 		local command = "lpadmin -p " .. shellquote(name) .. " -E -v " .. shellquote(uri)
 		if driver == "hp1010" then
 			local ppd = "/usr/share/cups/model/HP-LaserJet_1010-PXL1010.ppd"
-			if not nixio.fs.access(ppd) then
+			if not fs.access(ppd) then
 				reply({ error = "未找到 HP LaserJet 1010 PPD，请检查 hp1010-driver 是否安装" }, 400); return
 			end
 			command = command .. " -P " .. shellquote(ppd)
