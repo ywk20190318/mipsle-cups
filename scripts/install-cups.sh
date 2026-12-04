@@ -17,21 +17,32 @@ ghostscript-10.08.0-r1.apk dbedadb3560a66202990e01cd2ba88e7d9b2fe0389316616a44c8
 hp1010-driver-1.0-r1.apk 72ed93b3983602dadddad3675884edaaf8dc79d6da290d6a516d253930289adc
 luci-app-cups-1.0-r1.apk f84e1dee68465476918c951dfbfa5abd4ad2c58610100b787d7c6faea69ab9ac
 "
-MIRRORS="DIRECT https://ghfast.top/ https://gh-proxy.com/ https://ghproxy.net/"
+# 代理优先，GitHub 官方地址最后兜底；每条线路下载后立即校验 SHA256
+MIRRORS="https://ghfast.top/ https://ghproxy.net/ https://gh-proxy.com/ https://mirror.ghproxy.com/ https://gh.llkk.cc/ DIRECT"
 download_one() {
- file="$1"; tmp="${file}.part"; rm -f "$tmp"
+ file="$1"; expected="$2"; tmp="${file}.part"; rm -f "$tmp"
  for mirror in $MIRRORS; do
   if [ "$mirror" = "DIRECT" ]; then url="${BASE}/${file}"; else url="${mirror}${BASE}/${file}"; fi
   echo "下载 $file：$mirror"
-  if wget -q -T 30 -t 1 -O "$tmp" "$url" && [ -s "$tmp" ]; then mv "$tmp" "$file"; return 0; fi
   rm -f "$tmp"
+  if wget -T 180 -t 2 -O "$tmp" "$url" && [ -s "$tmp" ]; then
+   actual="$(sha256sum "$tmp" | awk '{print $1}')"
+   if [ "$actual" = "$expected" ]; then mv "$tmp" "$file"; echo "[下载并校验通过] $file"; return 0; fi
+   echo "[校验失败，切换线路] $mirror"
+  else
+   echo "[下载失败，切换线路] $mirror"
+  fi
  done
- echo "所有下载线路均失败：$file"; return 1
+ rm -f "$tmp"
+ echo "所有下载线路均失败或文件校验不通过：$file"; return 1
 }
-echo "[1/4] 下载四个 APK"
-printf '%s\n' "$FILES" | while read -r file hash; do [ -n "${file:-}" ] || continue; download_one "$file"; done
-echo "[2/4] 校验固定 SHA256"
-printf '%s\n' "$FILES" | while read -r file hash; do
+echo "[1/4] 通过代理轮询下载并校验四个 APK"
+printf '%s\\n' "$FILES" | while read -r file hash; do
+ [ -n "${file:-}" ] || continue
+ download_one "$file" "$hash"
+done
+echo "[2/4] 复核四个 APK SHA256"
+printf '%s\\n' "$FILES" | while read -r file hash; do
  [ -n "${file:-}" ] || continue
  actual="$(sha256sum "$file" | awk '{print $1}')"
  [ "$actual" = "$hash" ] || { echo "SHA256 不匹配：$file"; exit 1; }
