@@ -41,28 +41,31 @@ Release 同时提供 `SHA256SUMS` 校验文件。安装前请核对校验值，�
 
 HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其他相近型号的驱动直接当作兼容驱动。当前方案采用 Ghostscript `pxlmono` 加 HP1010 专用 PCL-XL 会话序列处理。不要把 HP LaserJet 1018/1020 的驱动支持情况套用到 1010。
 
-## 本地一键安装（推荐）
+## 一键离线安装（推荐）
 
-先在电脑上打开 [v1.0.0 Release 下载页](https://github.com/ywk20190318/mipsle-cups/releases/tag/v1.0.0)，下载以下五个文件：
+电脑只需下载一个完整安装包：
 
-- `cups-2.2.12-r1.apk`
-- `ghostscript-10.08.0-r1.apk`
-- `hp1010-driver-1.0-r1.apk`
-- `luci-app-cups-1.0-r1.apk`
-- [install-cups.sh](scripts/install-cups.sh)
+[**下载 CUPS + HP1010 完整离线安装包（ZIP）**](https://github.com/ywk20190318/mipsle-cups/releases/download/v1.0.0/cups-hp1010-offline-v1.0.0.zip)
 
-把五个文件放在同一个目录，传到路由器并放置到 `/tmp/cups-install/`。最终目录应包含四个 APK 和 `install-cups.sh`。
+压缩包内已经包含全部安装所需文件：
 
-在路由器 SSH 中以 root 执行：
+- 四个 APK：CUPS、Ghostscript、HP1010 驱动、LuCI 管理界面
+- `install-cups.sh`：一键安装脚本
+- `SHA256SUMS`：四个 APK 的校验清单
+
+**不需要再单独下载 APK 或安装脚本，也不需要在路由器上访问 GitHub。**
+
+把 ZIP 上传到路由器的 `/tmp`，然后执行：
 
 ```sh
-cd /tmp/cups-install && sh install-cups.sh
+cd /tmp && unzip -o cups-hp1010-offline-v1.0.0.zip -d cups-install && cd cups-install && sh install-cups.sh
 ```
 
-安装脚本完全使用本地 APK，不访问 GitHub、不使用下载代理。安装前会逐个核对内置 SHA256，任一文件缺失或校验失败都会停止；校验通过后才执行 `apk update` 并安装。注意：`apk update` 仍需路由器能够访问已配置的 OpenWrt 软件源。脚本只从当前目录读取安装文件，不格式化存储设备，也不写入 `/dev/mtd*`。
+安装脚本从解压目录读取四个 APK。校验用于确认文件传输/下载没有损坏或被替换；全部通过后才执行 `apk update` 和安装。注意：`apk update` 仍需路由器能够访问已配置的 OpenWrt 软件源。脚本不访问 GitHub、不使用下载代理，不格式化存储设备，也不写入 `/dev/mtd*`。
 
-**安全与测试说明：** 不要从 WAN 暴露 CUPS TCP 631。构建和哈希校验通过不代表真实打印已验证；HP LaserJet 1010 出纸和 Android/Mopria 发现仍需实机测试。
+如果 Release 页面暂时还没有 ZIP 资产，说明自动打包任务尚未完成；请稍后刷新 Release 页面，不要改用旧的五文件下载步骤。
 
+**安全与测试说明：** 不要从 WAN 暴露 CUPS TCP 631。构建和文件校验通过不代表真实打印已验证；HP LaserJet 1010 出纸和 Android/Mopria 发现仍需实机测试。
 
 ## 安装概览
 
