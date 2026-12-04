@@ -159,6 +159,78 @@ jobs:
           printf 'Built package files:\n' | tee "$OUT/BUILD-REPORT.txt"
           find "$OUT" -maxdepth 1 -type f -printf '%f\n' | sort | tee -a "$OUT/BUILD-REPORT.txt"
 
+      - name: Validate APK metadata, target architecture, payloads, and scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/mipsle-cups-packages"
+          CHECK="$RUNNER_TEMP/apk-validation"
+          mkdir -p "$CHECK"
+          declare -A EXPECTED
+          EXPECTED["cups-2.2.12-r1.apk"]="cups 2.2.12-r1 mipsel_24kc"
+          EXPECTED["ghostscript-10.08.0-r1.apk"]="ghostscript 10.08.0-r1 mipsel_24kc"
+          EXPECTED["hp1010-driver-1.0-r1.apk"]="hp1010-driver 1.0-r1 mipsel_24kc"
+          for apk in "${!EXPECTED[@]}"; do
+            FILE="$OUT/$apk"
+            test -s "$FILE"
+            echo "=== Validating $apk ==="
+            file "$FILE"
+            tar -tzf "$FILE" > "$CHECK/${apk}.contents"
+            tar -xOzf "$FILE" .PKGINFO > "$CHECK/${apk}.PKGINFO"
+            read -r PKG VERSION ARCH <<< "${EXPECTED[$apk]}"
+            grep -Fx "pkgname = $PKG" "$CHECK/${apk}.PKGINFO"
+            grep -Fx "pkgver = $VERSION" "$CHECK/${apk}.PKGINFO"
+            grep -Fx "arch = $ARCH" "$CHECK/${apk}.PKGINFO"
+            if grep -Eq '^(arch|pkgname|pkgver) = ' "$CHECK/${apk}.PKGINFO" | grep -q .; then :; fi
+            echo "Metadata PASS: $PKG $VERSION ($ARCH)"
+          done
+
+          # Verify the HP1010 package's required runtime dependencies and payload.
+          HP="$CHECK/hp1010"
+          mkdir -p "$HP"
+          tar -xzf "$OUT/hp1010-driver-1.0-r1.apk" -C "$HP"
+          grep -Eq '^depend = cups([<=>].*)?        with:
+          name: mipsle-cups-hp1010-packages
+          path: ${{ runner.temp }}/mipsle-cups-packages/
+          if-no-files-found: error
+          retention-days: 30
+ "$CHECK/hp1010-driver-1.0-r1.apk.PKGINFO"
+          grep -Eq '^depend = ghostscript([<=>].*)?        with:
+          name: mipsle-cups-hp1010-packages
+          path: ${{ runner.temp }}/mipsle-cups-packages/
+          if-no-files-found: error
+          retention-days: 30
+ "$CHECK/hp1010-driver-1.0-r1.apk.PKGINFO"
+          grep -Eq '^depend = avahi-daemon([<=>].*)?        with:
+          name: mipsle-cups-hp1010-packages
+          path: ${{ runner.temp }}/mipsle-cups-packages/
+          if-no-files-found: error
+          retention-days: 30
+ "$CHECK/hp1010-driver-1.0-r1.apk.PKGINFO"
+          test -s "$HP/usr/lib/cups/filter/hp1010-filter"
+          test -s "$HP/usr/lib/cups/filter/pxl1010-inject"
+          test -s "$HP/usr/share/cups/model/HP-LaserJet_1010-PXL1010.ppd"
+          test -s "$HP/etc/avahi/services/cups.service"
+          sh -n "$HP/usr/lib/cups/filter/hp1010-filter"
+          sh -n "$HP/usr/sbin/install-hp1010.sh"
+
+          # Every ELF executable/library shipped in the three packages must be MIPS.
+          for apk in "$OUT"/*.apk; do
+            DEST="$CHECK/$(basename "$apk" .apk)"
+            mkdir -p "$DEST"
+            tar -xzf "$apk" -C "$DEST"
+            while IFS= read -r -d '' elf; do
+              if ! readelf -h "$elf" | grep -q 'Machine:.*MIPS'; then
+                echo "::error::Non-MIPS ELF found in $(basename "$apk"): $elf"
+                exit 1
+              fi
+            done < <(find "$DEST" -type f -print0 | while IFS= read -r -d '' f; do
+              file -b "$f" | grep -q '^ELF ' && printf '%s\\0' "$f"
+            done)
+          done
+
+          echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
+
       - name: Upload MIPSLE package artifacts
         uses: actions/upload-artifact@v4
         with:
