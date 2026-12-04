@@ -55,7 +55,7 @@ jobs:
           echo "::error::Timed out waiting for the matching SDK build"
           exit 1
 
-      - name: Download the three APKs from the matching build
+      - name: Download the four APKs from the matching build
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -70,17 +70,18 @@ jobs:
           test -s "$OUT/cups-2.2.12-r1.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
+          test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
           test -s "$OUT/VALIDATION-REPORT.txt"
           grep -Fq "checks: PASS" "$OUT/VALIDATION-REPORT.txt"
           (
             cd "$OUT"
-            sha256sum cups-2.2.12-r1.apk ghostscript-10.08.0-r1.apk hp1010-driver-1.0-r1.apk > SHA256SUMS
+            sha256sum *.apk > SHA256SUMS
             sha256sum -c SHA256SUMS
             {
               echo "Project: $REPOSITORY"
               echo "Source commit: $GITHUB_SHA"
               echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
-              echo "Packages: CUPS 2.2.12-r1; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1"
+              echo "Packages: CUPS 2.2.12-r1; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r1"
               echo "Build: GitHub Actions SDK cross-compilation succeeded"
               echo "Host-side PXL injector test: passed"
               echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
@@ -109,10 +110,13 @@ jobs:
           - `cups-2.2.12-r1.apk`
           - `ghostscript-10.08.0-r1.apk`
           - `hp1010-driver-1.0-r1.apk`
+          - `luci-app-cups` (native LuCI printer management interface)
 
           See `BUILD-REPORT.txt`, `VALIDATION-REPORT.txt`, and `SHA256SUMS` attached to this release.
 
-          **Validation status:** all three packages cross-compiled successfully with the matching official OpenWrt SDK, and the HP1010 PCL-XL injector passed its host-side test. Physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery have not yet been verified. Do not treat this release as proof of physical printer compatibility.
+          **Validation status:** all four packages cross-compiled successfully with the matching official OpenWrt SDK, and the HP1010 PCL-XL injector passed its host-side test. Physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery have not yet been verified. Do not treat this release as proof of physical printer compatibility.
+
+          After installing `luci-app-cups`, open **Services → Printer Management** in LuCI.
 
           Read the Chinese and English installation notes and porting guide in the repository README.
           EOF
