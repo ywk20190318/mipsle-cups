@@ -28,7 +28,7 @@ end
 
 local function usb_devices()
 	local result = {}
-	for line in command_output("lpinfo -v").gmatch("[^\r\n]+") do
+	for line in command_output("lpinfo -v"):gmatch("[^\r\n]+") do
 		local uri = line:match("^direct%s+(usb://%S+)")
 		if uri then
 			result[#result + 1] = { uri = uri, label = line }
@@ -55,13 +55,13 @@ local function queues()
 end
 
 local function reply(data, status)
-	http.status(status or 200, status == 200 and "OK" or "Bad Request")
+	http.status(status or 200, status and status >= 400 and "Error" or "OK")
 	http.prepare_content("application/json")
 	http.write_json(data)
 end
 
 function api()
-	local action = http.formvalue("action") or http.getenv("REQUEST_METHOD") and "status" or "status"
+	local action = http.formvalue("action") or "status"
 
 	if action == "status" then
 		local scheduler = command_output("lpstat -r")
