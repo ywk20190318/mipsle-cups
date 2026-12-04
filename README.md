@@ -48,14 +48,14 @@ HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其�
 在路由器 SSH 中以 root 执行：
 
 ```sh
-wget -O /tmp/i.sh https://ghfast.top/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh && sh /tmp/i.sh
+{ wget -O /tmp/i.sh https://cdn.jsdelivr.net/gh/ywk20190318/mipsle-cups@main/scripts/install-cups.sh || wget -O /tmp/i.sh https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh; } && sh /tmp/i.sh
 ```
 
 安装器仅适用于 OpenWrt 25.12.5、`ramips/mt7621`、`mipsel_24kc`。它会下载四个 APK，使用脚本内固定的官方 SHA256 校验后才安装，并从系统软件源解析运行时依赖。路由器需能访问 OpenWrt 软件源。脚本仅在 `/tmp/cups-install` 下载文件，不格式化存储设备，也不写入 `/dev/mtd*`。
 
 ### GitHub 下载代理地址
 
-安装命令先通过 GHFast 获取安装脚本；安装脚本随后会在内部按顺序轮询以下 APK 下载代理，最后回退到 GitHub 官方下载地址：
+安装命令先尝试 jsDelivr CDN 获取安装脚本，失败后再尝试 GitHub Raw；安装脚本随后会在内部按顺序轮询以下 APK 下载代理，最后回退到 GitHub 官方下载地址：
 
 - GHFast：`https://ghfast.top/`
 - GHProxy：`https://ghproxy.net/`
