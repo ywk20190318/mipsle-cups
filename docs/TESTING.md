@@ -7,6 +7,7 @@
 - HP LaserJet 1010 PPD and a Ghostscript `pxlmono` compatibility filter.
 - A binary stream filter that inserts the eight-byte session sequence documented by the Foomatic `pxl1010` recipe.
 - Avahi DNS-SD service advertisement for the CUPS queue.
+- Native LuCI page for USB device discovery, queue management, print-job cancellation, service control, and log viewing.
 
 ## Required runtime components
 
@@ -23,12 +24,13 @@ unpatched stream.
 
 ## Router setup
 
-1. Install the generated CUPS and `hp1010-driver` packages and their dependencies.
-2. Install/enable Avahi (`avahi-daemon`) from the matching OpenWrt 25.12.5 package feed.
-3. Connect the printer directly to the router USB port and verify `dmesg` and `lpinfo -v`.
-4. Run `/root/install-hp1010.sh` as root.
-5. Confirm the queue with `lpstat -t` and print a one-page PDF test file.
-6. Confirm the service is visible from Android on the same LAN. Try the Android system print service / Mopria service and select the shared queue.
+1. Install the generated CUPS, `hp1010-driver`, and `luci-app-cups` packages and their dependencies.
+2. Open LuCI → Services → Printer Management. Confirm service status and USB printer discovery; create a queue using the correct driver.
+3. Install/enable Avahi (`avahi-daemon`) from the matching OpenWrt 25.12.5 package feed.
+4. Connect the printer directly to the router USB port and verify `dmesg` and `lpinfo -v`.
+5. Run `/root/install-hp1010.sh` as root if using the command-line setup path; otherwise create the queue in LuCI.
+6. Confirm the queue with `lpstat -t` and print a one-page PDF test file.
+7. Confirm the service is visible from Android on the same LAN. Try the Android system print service / Mopria service and select the shared queue.
 
 ## Network and security
 
