@@ -48,12 +48,7 @@ HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其�
 在路由器 SSH 中以 root 执行：
 
 ```sh
-wget -O /tmp/install-cups.sh https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || \
-wget -O /tmp/install-cups.sh https://ghfast.top/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || \
-wget -O /tmp/install-cups.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh || \
-wget -O /tmp/install-cups.sh https://ghproxy.net/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh
-chmod +x /tmp/install-cups.sh
-/tmp/install-cups.sh
+URLS='https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh https://ghfast.top/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh https://ghproxy.net/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh'; for u in $URLS; do wget -q -T 30 -O /tmp/install-cups.sh "$u" && [ -s /tmp/install-cups.sh ] && grep -q '^#!/bin/sh$' /tmp/install-cups.sh && break; done; [ -s /tmp/install-cups.sh ] && grep -q '^#!/bin/sh$' /tmp/install-cups.sh && sh /tmp/install-cups.sh
 ```
 
 安装器仅适用于 OpenWrt 25.12.5、`ramips/mt7621`、`mipsel_24kc`。它会下载四个 APK，使用脚本内固定的官方 SHA256 校验后才安装，并从系统软件源解析运行时依赖。路由器需能访问 OpenWrt 软件源。脚本仅在 `/tmp/cups-install` 下载文件，不格式化存储设备，也不写入 `/dev/mtd*`。
