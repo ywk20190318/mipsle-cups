@@ -67,7 +67,7 @@ jobs:
           mkdir -p "$OUT"
           gh run download "$RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
           echo "Downloaded artifact from matching successful build run $RUN_ID"
-          test -s "$OUT/cups-2.2.12-r1.apk"
+          test -s "$OUT/cups-2.2.12-r2.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
           test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
@@ -81,7 +81,7 @@ jobs:
               echo "Project: $REPOSITORY"
               echo "Source commit: $GITHUB_SHA"
               echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
-              echo "Packages: CUPS 2.2.12-r1; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r1"
+              echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r1"
               echo "Build: GitHub Actions SDK cross-compilation succeeded"
               echo "Host-side PXL injector test: passed"
               echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
@@ -107,7 +107,7 @@ jobs:
           Target: OpenWrt 25.12.5, ramips/mt7621, mipsel_24kc (MIPS little-endian, musl soft-float).
 
           Included APKs:
-          - `cups-2.2.12-r1.apk`
+          - `cups-2.2.12-r2.apk`
           - `ghostscript-10.08.0-r1.apk`
           - `hp1010-driver-1.0-r1.apk`
           - `luci-app-cups` (native LuCI printer management interface)
