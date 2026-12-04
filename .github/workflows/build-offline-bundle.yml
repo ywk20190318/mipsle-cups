@@ -1,0 +1,51 @@
+name: Build offline installer bundle
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-offline-bundle.yml"
+      - "scripts/install-cups.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download release packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bundle
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0.0"
+          for file in \
+            cups-2.2.12-r1.apk \
+            ghostscript-10.08.0-r1.apk \
+            hp1010-driver-1.0-r1.apk \
+            luci-app-cups-1.0-r1.apk; do
+            curl --fail --location --retry 3 --retry-all-errors \
+              "$base/$file" -o "bundle/$file"
+            test -s "bundle/$file"
+          done
+          cp scripts/install-cups.sh bundle/
+          (
+            cd bundle
+            sha256sum *.apk > SHA256SUMS
+          )
+          mkdir -p dist
+          zip -j dist/cups-hp1010-offline-v1.0.0.zip bundle/*
+
+      - name: Attach offline bundle to v1.0.0 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          files: dist/cups-hp1010-offline-v1.0.0.zip
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
