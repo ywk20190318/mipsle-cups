@@ -4,7 +4,7 @@
 
 这是一个独立的 OpenWrt 软件包项目，为 **京东云 RE-SP-01B（MediaTek MT7621）** 构建 MIPS little-endian（MIPSLE）打印服务组件。目标平台为 OpenWrt 25.12.5、`ramips/mt7621`、`mipsel_24kc`、musl soft-float。
 
-> **重要状态说明：** 项目现包含四个 APK：CUPS、Ghostscript、HP1010 驱动和 LuCI 图形管理界面。SDK 构建及界面静态检查由 GitHub Actions 验证；CI 还包含 HP1010 PCL-XL 注入器的主机端测试。由于尚未连接真实 HP LaserJet 1010 完成出纸测试，本项目不宣称该型号已经通过真实硬件验收。其他打印机也不能仅凭安装这些包就认为受支持。
+> **重要状态说明：本固件依赖 https://github.com/cbywyz/jdcloud-re-sp-01b-flash/blob/main/firmware/openwrt-25.12.5-squashfs-sysupgrade.bin 的包安装：前期刷机请以这位大佬的教程为主** 项目现包含四个 APK：CUPS、Ghostscript、HP1010 驱动和 LuCI 图形管理界面。SDK 构建及界面静态检查由 GitHub Actions 验证；CI 还包含 HP1010 PCL-XL 注入器的主机端测试。由于尚未连接真实 HP LaserJet 1010 完成出纸测试，本项目不宣称该型号已经通过真实硬件验收。其他打印机也不能仅凭安装这些包就认为受支持。
 
 ## 下载
 
