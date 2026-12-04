@@ -79,6 +79,7 @@ jobs:
             sha256sum -c SHA256SUMS
             {
               echo "Project: $REPOSITORY"
+              echo "Release version: v1.0.1"
               echo "Source commit: $GITHUB_SHA"
               echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
               echo "Packages: CUPS 2.2.12-r2; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1; LuCI CUPS UI 1.0-r2"
@@ -98,11 +99,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v1.0.0"
+          TAG="v1.0.1"
           OUT="$RUNNER_TEMP/release-assets"
           NOTES="$RUNNER_TEMP/release-notes.md"
           cat > "$NOTES" <<'EOF'
-          ## MIPSLE CUPS and HP LaserJet 1010 packages
+          ## MIPSLE CUPS and HP LaserJet 1010 packages — v1.0.1
+
+          This is a new refactor iteration. Each subsequent refactor release must increment the patch version (v1.0.2, v1.0.3, ...), rather than overwriting an earlier release.
 
           Target: OpenWrt 25.12.5, ramips/mt7621, mipsel_24kc (MIPS little-endian, musl soft-float).
 
@@ -123,7 +126,7 @@ jobs:
 
           if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.0" --notes-file "$NOTES" --latest
+            gh release edit "$TAG" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.1" --notes-file "$NOTES" --latest
           else
-            gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.0" --notes-file "$NOTES" --latest
+            gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages v1.0.1" --notes-file "$NOTES" --latest
           fi
