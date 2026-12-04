@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/publish-release.yml"
+      - ".github/workflows/sdk-bootstrap.yml"
       - "README.md"
       - "README_EN.md"
       - "docs/**"
@@ -65,12 +66,16 @@ jobs:
           OUT="$RUNNER_TEMP/release-assets"
           mkdir -p "$OUT"
           gh run download "$RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
+          echo "Downloaded artifact from matching successful build run $RUN_ID"
           test -s "$OUT/cups-2.2.12-r1.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
+          test -s "$OUT/VALIDATION-REPORT.txt"
+          grep -Fq "checks: PASS" "$OUT/VALIDATION-REPORT.txt"
           (
             cd "$OUT"
             sha256sum cups-2.2.12-r1.apk ghostscript-10.08.0-r1.apk hp1010-driver-1.0-r1.apk > SHA256SUMS
+            sha256sum -c SHA256SUMS
             {
               echo "Project: $REPOSITORY"
               echo "Source commit: $GITHUB_SHA"
@@ -78,6 +83,7 @@ jobs:
               echo "Packages: CUPS 2.2.12-r1; Ghostscript 10.08.0-r1; HP1010 driver 1.0-r1"
               echo "Build: GitHub Actions SDK cross-compilation succeeded"
               echo "Host-side PXL injector test: passed"
+          echo "APK metadata, payload, dependency, script syntax, and ELF architecture checks: passed"
               echo "Physical HP LaserJet 1010 print test: NOT YET COMPLETED"
               echo "Android/Mopria end-to-end test: NOT YET COMPLETED"
             } > BUILD-REPORT.txt
@@ -104,7 +110,7 @@ jobs:
           - `ghostscript-10.08.0-r1.apk`
           - `hp1010-driver-1.0-r1.apk`
 
-          See `BUILD-REPORT.txt` and `SHA256SUMS` attached to this release.
+          See `BUILD-REPORT.txt`, `VALIDATION-REPORT.txt`, and `SHA256SUMS` attached to this release.
 
           **Validation status:** all three packages cross-compiled successfully with the matching official OpenWrt SDK, and the HP1010 PCL-XL injector passed its host-side test. Physical printing on an HP LaserJet 1010 and Android/Mopria end-to-end discovery have not yet been verified. Do not treat this release as proof of physical printer compatibility.
 
