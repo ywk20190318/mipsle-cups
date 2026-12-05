@@ -13,7 +13,7 @@ for cmd in apk sha256sum; do command -v "$cmd" >/dev/null 2>&1 || { echo "缺少
 
 echo "[1/3] 检查离线安装文件"
 for file in \
-  cups-2.2.12-r2.apk \
+  cups-2.2.12-r3.apk \
   ghostscript-10.08.0-r1.apk \
   hp1010-driver-1.0-r1.apk \
   luci-app-cups-1.0-r2.apk \
@@ -30,7 +30,7 @@ echo "[2/3] 校验离线文件完整性"
 echo "[3/3] 更新软件源并安装"
 apk update
 apk add --allow-untrusted --no-cache \
-  "$DIR/cups-2.2.12-r2.apk" \
+  "$DIR/cups-2.2.12-r3.apk" \
   "$DIR/ghostscript-10.08.0-r1.apk" \
   "$DIR/hp1010-driver-1.0-r1.apk" \
   "$DIR/luci-app-cups-1.0-r2.apk"
