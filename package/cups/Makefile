@@ -28,6 +28,7 @@ This package is built for the OpenWrt MT7621 MIPSLE target.
 endef
 
 CONFIGURE_ARGS += \
+	--libdir=/usr/lib \
 	--with-cups-user=nobody \
 	--with-cups-group=nogroup \
 	--with-pdftops=none \
