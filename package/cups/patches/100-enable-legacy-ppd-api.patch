@@ -1,0 +1,7 @@
+--- a/cups/Makefile
++++ b/cups/Makefile
+@@ -24,7 +24,7 @@
+ # Options to build libcups without the use of deprecated APIs...
+ #
+-OPTIONS = -D_CUPS_NO_DEPRECATED=1 -D_PPD_DEPRECATED=""
++OPTIONS = -D_PPD_DEPRECATED=""
