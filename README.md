@@ -12,7 +12,7 @@
 
 | 软件包 | 用途 |
 |---|---|
-| `cups-2.2.12-r2.apk` | CUPS 打印服务、IPP 服务端、USB 后端和命令行工具 |
+| `cups-2.2.12-r8.apk` | CUPS 打印服务、IPP 服务端、USB 后端和命令行工具 |
 | `ghostscript-10.08.0-r1.apk` | PDF/PostScript 解释器；本项目 HP1010 过滤链使用其 `pxlmono` 输出设备 |
 | `hp1010-driver-1.0-r1.apk` | HP LaserJet 1010 专用 PPD、过滤器和 PCL-XL 会话序列注入器 |
 | `luci-app-cups` | LuCI 打印机管理页面：USB 设备发现、队列增删/启停、任务取消、服务控制和日志查看 |
@@ -45,7 +45,7 @@ HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其�
 
 电脑只需下载一个完整安装包：
 
-[**下载 CUPS + HP1010 完整离线安装包（ZIP）**](https://github.com/ywk20190318/mipsle-cups/releases/download/v1.0.0/cups-hp1010-offline-v1.0.0.zip)
+[**下载 CUPS + HP1010 完整离线安装包（ZIP）**](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/cups-hp1010-offline.zip)
 
 压缩包内已经包含全部安装所需文件：
 
@@ -58,7 +58,7 @@ HP LaserJet 1010 是 host-based 打印机，不能把普通 PCL5e 驱动或其�
 把 ZIP 上传到路由器的 `/tmp`，然后执行：
 
 ```sh
-cd /tmp && unzip -o cups-hp1010-offline-v1.0.0.zip -d cups-install && cd cups-install && sh install-cups.sh
+cd /tmp && unzip -o cups-hp1010-offline.zip -d cups-install && cd cups-install && sh install-cups.sh
 ```
 
 安装脚本从解压目录读取四个 APK。校验用于确认文件传输/下载没有损坏或被替换；全部通过后才执行 `apk update` 和安装。注意：`apk update` 仍需路由器能够访问已配置的 OpenWrt 软件源。脚本不访问 GitHub、不使用下载代理，不格式化存储设备，也不写入 `/dev/mtd*`。
