@@ -1,15 +1,5 @@
 --- a/cups/ppd-conflicts.c
 +++ b/cups/ppd-conflicts.c
-@@ -637,7 +637,7 @@
+@@ -639 +639 @@
 -int					/* O - 1 if conflicting, 0 if not conflicting */
-+__attribute__((visibility("default"))) int		/* O - 1 if conflicting, 0 if not conflicting */
- ppdInstallableConflict(
-     ppd_file_t *ppd,			/* I - PPD file */
-     const char *option,			/* I - Option */
-     const char *choice)			/* I - Choice */
-
---- a/cups/ppd.h
-+++ b/cups/ppd.h
-@@ -464,1 +464,1 @@
--extern int		ppdInstallableConflict(ppd_file_t *ppd,
-+extern __attribute__((visibility("default"))) int ppdInstallableConflict(ppd_file_t *ppd,
++__attribute__((visibility("default"))) int					/* O - 1 if conflicting, 0 if not conflicting */
