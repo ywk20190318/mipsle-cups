@@ -1,5 +1,0 @@
---- a/cups/ppd.h
-+++ b/cups/ppd.h
-@@ -464 +464 @@
--extern int		ppdInstallableConflict(ppd_file_t *ppd,
-+extern int __attribute__((visibility("default")))		ppdInstallableConflict(ppd_file_t *ppd,
