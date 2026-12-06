@@ -60,7 +60,7 @@ jobs:
           mkdir -p "$OUT"
           gh run download "$BUILD_RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
 
-          test -s "$OUT/cups-2.2.12-r6.apk"
+          test -s "$OUT/cups-2.2.12-r7.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
           LUCI_APK="$(find "$OUT" -maxdepth 1 -type f -name 'luci-app-cups*.apk' -print -quit)"
