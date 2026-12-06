@@ -7,3 +7,9 @@
      ppd_file_t *ppd,			/* I - PPD file */
      const char *option,			/* I - Option */
      const char *choice)			/* I - Choice */
+
+--- a/cups/ppd.h
++++ b/cups/ppd.h
+@@ -464,1 +464,1 @@
+-extern int		ppdInstallableConflict(ppd_file_t *ppd,
++extern __attribute__((visibility("default"))) int ppdInstallableConflict(ppd_file_t *ppd,
