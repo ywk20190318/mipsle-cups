@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mipsle-cups-build-${{ github.ref }}
+  group: mipsle-cups-build-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
