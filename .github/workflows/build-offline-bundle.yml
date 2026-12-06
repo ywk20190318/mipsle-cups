@@ -9,40 +9,66 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: cups-offline-bundle
+  cancel-in-progress: false
+
 jobs:
   bundle:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout installer script
         uses: actions/checkout@v4
 
-      - name: Download the four latest release APKs
+      - name: Download and verify the latest published packages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
+          TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')"
+          test -n "$TAG" || { echo "::error::No published release found"; exit 1; }
           mkdir -p bundle
-          gh release download v1.0.0 --repo "${GITHUB_REPOSITORY}" \
-            --pattern 'cups-2.2.12-r2.apk' \
-            --pattern 'ghostscript-10.08.0-r1.apk' \
-            --pattern 'hp1010-driver-1.0-r1.apk' \
-            --pattern 'luci-app-cups-1.0-r2.apk' \
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.apk' \
+            --pattern 'SHA256SUMS' \
+            --pattern 'BUILD-REPORT.txt' \
+            --pattern 'VALIDATION-REPORT.txt' \
             --dir bundle
-          cp scripts/install-cups.sh bundle/
-          cd bundle
-          sha256sum *.apk > SHA256SUMS
-          sha256sum -c SHA256SUMS
-          cd ..
-          mkdir -p dist
-          zip -j dist/cups-hp1010-offline-v1.0.0.zip bundle/*
 
-      - name: Upload complete offline installer to the release
+          APK_COUNT="$(find bundle -maxdepth 1 -type f -name '*.apk' | wc -l)"
+          if [ "$APK_COUNT" -ne 4 ]; then
+            echo "::error::Expected 4 APKs in $TAG, found $APK_COUNT"
+            find bundle -maxdepth 1 -type f -printf '%f\n' | sort
+            exit 1
+          fi
+          test -s bundle/SHA256SUMS
+          test -s bundle/BUILD-REPORT.txt
+          test -s bundle/VALIDATION-REPORT.txt
+          grep -Fq 'PASS' bundle/VALIDATION-REPORT.txt
+          (cd bundle && sha256sum -c SHA256SUMS)
+          cp scripts/install-cups.sh bundle/
+          sh -n bundle/install-cups.sh
+          echo "Release: $TAG" | tee bundle/OFFLINE-BUNDLE-REPORT.txt
+          echo "APK count: $APK_COUNT" | tee -a bundle/OFFLINE-BUNDLE-REPORT.txt
+          echo "Checksum validation: PASS" | tee -a bundle/OFFLINE-BUNDLE-REPORT.txt
+
+      - name: Create version-independent offline installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          zip -j dist/cups-hp1010-offline.zip bundle/*
+          test -s dist/cups-hp1010-offline.zip
+
+      - name: Upload offline installer to the matching release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release upload v1.0.0 dist/cups-hp1010-offline-v1.0.0.zip \
-            --repo "${GITHUB_REPOSITORY}" --clobber
+          TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')"
+          gh release upload "$TAG" dist/cups-hp1010-offline.zip \
+            --repo "$GITHUB_REPOSITORY" --clobber
