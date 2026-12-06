@@ -241,6 +241,15 @@ jobs:
           test -s "$CUPS/usr/lib/libcupsimage.so.2"
           readelf -d "$CUPS/usr/sbin/cupsd" | grep -Fq 'libcups.so.2'
           readelf -d "$CUPS/usr/lib/libcupsimage.so.2" | grep -Fq 'libcups.so.2'
+
+          # Capture ABI evidence before the strict symbol gate, even on failure.
+          echo "=== libcups.so.2: full symbol table matches ==="
+          readelf -Ws "$CUPS/usr/lib/libcups.so.2" | grep -Ei 'ppdInstallableConflict|cupsRemoveOption|cupsLangGet|httpGetFd|ippTimeToDate|ippDelete|ippReadIO|_cupsThreadCreate|ppdFindOption|ippGetInteger' || true
+          echo "=== libcups.so.2: dynamic symbol table matches ==="
+          readelf --dyn-syms --wide "$CUPS/usr/lib/libcups.so.2" | grep -Ei 'ppdInstallableConflict|cupsRemoveOption|cupsLangGet|httpGetFd|ippTimeToDate|ippDelete|ippReadIO|_cupsThreadCreate|ppdFindOption|ippGetInteger' || true
+          echo "=== libcups.so.2: nm -D matches ==="
+          nm -D "$CUPS/usr/lib/libcups.so.2" 2>&1 | grep -Ei 'ppdInstallableConflict|cupsRemoveOption|cupsLangGet|httpGetFd|ippTimeToDate|ippDelete|ippReadIO|_cupsThreadCreate|ppdFindOption|ippGetInteger' || true
+
           for symbol in ppdInstallableConflict cupsRemoveOption cupsLangGet httpGetFd ippTimeToDate ippDelete ippReadIO _cupsThreadCreate ppdFindOption ippGetInteger; do
             readelf -Ws "$CUPS/usr/lib/libcups.so.2" | grep -Eq "[[:space:]]$symbol$" || {
               echo "::error::libcups.so.2 is missing required symbol: $symbol"
@@ -312,6 +321,7 @@ jobs:
           echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, CUPS shared-library linkage, exported runtime symbols, split configuration and web document root, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
 
       - name: Upload MIPSLE package artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mipsle-cups-hp1010-packages
