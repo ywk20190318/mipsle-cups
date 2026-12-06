@@ -12,7 +12,7 @@
 
 | 软件包 | 用途 |
 |---|---|
-| `cups-2.2.12-r9.apk` | CUPS 打印服务、IPP 服务端、USB 后端和命令行工具 |
+| `cups-2.2.12-r10.apk` | CUPS 打印服务、IPP 服务端、USB 后端和命令行工具 |
 | `ghostscript-10.08.0-r1.apk` | PDF/PostScript 解释器；本项目 HP1010 过滤链使用其 `pxlmono` 输出设备 |
 | `hp1010-driver-1.0-r1.apk` | HP LaserJet 1010 专用 PPD、过滤器和 PCL-XL 会话序列注入器 |
 | `luci-app-cups` | LuCI 打印机管理页面：USB 设备发现、队列增删/启停、任务取消、服务控制和日志查看 |
