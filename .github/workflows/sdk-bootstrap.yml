@@ -161,7 +161,7 @@ jobs:
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           mkdir -p "$OUT"
           find "$RUNNER_TEMP/sdk/bin/packages" -type f \( -name 'cups-*.apk' -o -name 'hp1010-driver-*.apk' -o -name 'ghostscript-*.apk' -o -name 'luci-app-cups*.apk' \) -exec cp -v {} "$OUT/" \;
-          test -s "$OUT/cups-2.2.12-r7.apk"
+          test -s "$OUT/cups-2.2.12-r8.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
           test -s "$(find "$OUT" -maxdepth 1 -name 'luci-app-cups*.apk' -print -quit)"
@@ -189,7 +189,7 @@ jobs:
           # OpenWrt 25.12 uses APK v3 (ADB containers), not gzip/tar archives.
           # Use the exact apk-tools binary shipped with the matching SDK.
           for spec in \
-            "cups-2.2.12-r7.apk|cups|2.2.12-r7|mipsel_24kc" \
+            "cups-2.2.12-r8.apk|cups|2.2.12-r8|mipsel_24kc" \
             "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1|mipsel_24kc" \
             "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1|mipsel_24kc" \
             "luci-app-cups-1.0-r2.apk|luci-app-cups|1.0-r2|mipsel_24kc"; do
@@ -251,8 +251,8 @@ jobs:
           nm -D "$CUPS/usr/lib/libcups.so.2" 2>&1 | grep -Ei 'ppdInstallableConflict|cupsRemoveOption|cupsLangGet|httpGetFd|ippTimeToDate|ippDelete|ippReadIO|_cupsThreadCreate|ppdFindOption|ippGetInteger' || true
 
           for symbol in ppdInstallableConflict cupsRemoveOption cupsLangGet httpGetFd ippTimeToDate ippDelete ippReadIO _cupsThreadCreate ppdFindOption ippGetInteger; do
-            readelf -Ws "$CUPS/usr/lib/libcups.so.2" | grep -Eq "[[:space:]]$symbol$" || {
-              echo "::error::libcups.so.2 is missing required symbol: $symbol"
+            readelf --dyn-syms --wide "$CUPS/usr/lib/libcups.so.2" | awk -v symbol="$symbol" '$NF == symbol && $5 == "GLOBAL" && $6 == "DEFAULT" && $7 != "UND" { found=1 } END { exit !found }' || {
+              echo "::error::libcups.so.2 is missing required exported dynamic symbol: $symbol"
               exit 1
             }
           done
