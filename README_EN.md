@@ -12,7 +12,7 @@ Download the four APKs from [GitHub Releases](https://github.com/ywk20190318/mip
 
 | Package | Purpose |
 |---|---|
-| `cups-2.2.12-r2.apk` | CUPS scheduler/server, IPP service, USB backend, and command-line tools |
+| `cups-2.2.12-r8.apk` | CUPS scheduler/server, IPP service, USB backend, and command-line tools |
 | `ghostscript-10.08.0-r1.apk` | PDF/PostScript interpreter; the HP1010 filter uses its `pxlmono` device |
 | `hp1010-driver-1.0-r1.apk` | HP LaserJet 1010 PPD, filter wrapper, and PCL-XL session-sequence injector |
 | `luci-app-cups` | LuCI printer management page: USB discovery, queue add/delete/enable/disable, job cancellation, service controls, and logs |
@@ -94,7 +94,7 @@ Issues and reproducible test reports are welcome.
 
 Download one complete ZIP archive on your computer:
 
-[**Download the complete CUPS + HP1010 offline installer (ZIP)**](https://github.com/ywk20190318/mipsle-cups/releases/download/v1.0.0/cups-hp1010-offline-v1.0.0.zip)
+[**Download the complete CUPS + HP1010 offline installer (ZIP)**](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/cups-hp1010-offline.zip)
 
 The archive contains everything needed:
 
@@ -107,7 +107,7 @@ You do not need to download the APKs or installer separately. The router does no
 Upload the ZIP to `/tmp` on the router, then run as root:
 
 ```sh
-cd /tmp && unzip -o cups-hp1010-offline-v1.0.0.zip -d cups-install && cd cups-install && sh install-cups.sh
+cd /tmp && unzip -o cups-hp1010-offline.zip -d cups-install && cd cups-install && sh install-cups.sh
 ```
 
 The installer reads all four APKs from the extracted directory. Checksums detect damaged or replaced files; installation proceeds only after verification. `apk update` still requires access to the configured OpenWrt package feeds. The installer itself does not download from GitHub, use a proxy, format storage, or write to `/dev/mtd*`.
