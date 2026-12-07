@@ -63,8 +63,8 @@ jobs:
           test -s "$OUT/cups-2.2.12-r10.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
-          LUCI_APK="$(find "$OUT" -maxdepth 1 -type f -name 'luci-app-cups*.apk' -print -quit)"
-          test -n "$LUCI_APK" && test -s "$LUCI_APK"
+          LUCI_APK="$OUT/luci-app-cups-1.0-r1.apk"
+          test -s "$LUCI_APK"
           test -s "$OUT/VALIDATION-REPORT.txt"
           grep -Fq "PASS" "$OUT/VALIDATION-REPORT.txt"
           grep -Fq "Four APKs validated" "$OUT/VALIDATION-REPORT.txt"
@@ -138,17 +138,3 @@ jobs:
 
           gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages $TAG" --notes-file "$NOTES"
 
-      - name: Remove the known-broken v1.0.0 release and its assets
-        if: ${{ steps.source.outputs.publish == 'true' && steps.version.outputs.tag != 'v1.0.0' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if gh release view v1.0.0 --repo "$REPOSITORY" >/dev/null 2>&1; then
-            gh release delete v1.0.0 --repo "$REPOSITORY" --cleanup-tag --yes
-            echo "Removed withdrawn v1.0.0 release, its unusable assets, and tag."
-          else
-            echo "No v1.0.0 release remains; nothing to clean."
-          fi
