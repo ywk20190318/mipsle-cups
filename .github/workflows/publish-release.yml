@@ -63,7 +63,7 @@ jobs:
           test -s "$OUT/cups-2.2.12-r10.apk"
           test -s "$OUT/ghostscript-10.08.0-r1.apk"
           test -s "$OUT/hp1010-driver-1.0-r1.apk"
-          LUCI_APK="$OUT/luci-app-cups-1.0-r1.apk"
+          LUCI_APK="$OUT/luci-app-cups-1.0-r2.apk"
           test -s "$LUCI_APK"
           test -s "$OUT/VALIDATION-REPORT.txt"
           grep -Fq "PASS" "$OUT/VALIDATION-REPORT.txt"
@@ -137,4 +137,39 @@ jobs:
           EOF
 
           gh release create "$TAG" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT/BUILD-REPORT.txt" "$OUT/VALIDATION-REPORT.txt" --repo "$REPOSITORY" --title "MIPSLE CUPS + HP1010 packages $TAG" --notes-file "$NOTES"
+
+          # Do not remove any previous release until the new release is created
+          # and GitHub confirms that it contains the complete four-package set.
+          gh api "repos/$REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/new-release.json"
+          python3 - "$RUNNER_TEMP/new-release.json" <<'PY'
+          import json, sys
+          release = json.load(open(sys.argv[1], encoding="utf-8"))
+          names = {asset["name"] for asset in release.get("assets", [])}
+          required = {
+              "cups-2.2.12-r10.apk",
+              "ghostscript-10.08.0-r1.apk",
+              "hp1010-driver-1.0-r1.apk",
+              "luci-app-cups-1.0-r2.apk",
+              "SHA256SUMS",
+              "BUILD-REPORT.txt",
+              "VALIDATION-REPORT.txt",
+          }
+          missing = required - names
+          if missing:
+              raise SystemExit("New release is incomplete; keeping all older releases: " + ", ".join(sorted(missing)))
+          if release.get("draft") or release.get("prerelease"):
+              raise SystemExit("New release is not a published stable release; keeping older releases.")
+          print("New stable release verified with all four package APKs and validation reports.")
+          PY
+
+          # The verified stable release is now the single source of truth.
+          # Delete every other Release and its tag only after the verification above.
+          gh api --paginate "repos/$REPOSITORY/releases?per_page=100" --jq '.[].tag_name' |
+          while IFS= read -r OLD_TAG; do
+            [ -n "$OLD_TAG" ] || continue
+            [ "$OLD_TAG" = "$TAG" ] && continue
+            echo "Removing superseded release: $OLD_TAG"
+            gh release delete "$OLD_TAG" --cleanup-tag --yes --repo "$REPOSITORY"
+          done
+          echo "Only verified stable release $TAG is retained."
 
