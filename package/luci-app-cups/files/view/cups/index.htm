@@ -23,12 +23,22 @@
 	<h3>一键安装 / 下载安装脚本</h3>
 	<p>适用 OpenWrt 25.12.5、ramips/mt7621、mipsel_24kc。下载后在路由器 SSH 终端执行；安装器自动下载四个 APK 并校验固定 SHA256。</p>
 	<div class="cups-actions">
-		<a class="cbi-button cbi-button-action" href="https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh" target="_blank" rel="noreferrer">下载一键安装脚本</a>
+		<a class="cbi-button cbi-button-action" href="https://github.com/ywk20190318/mipsle-cups/releases/download/v1.0.2/cups-hp1010-offline.zip" target="_blank" rel="noreferrer">下载离线安装包 ZIP</a>
 		<button class="cbi-button cbi-button-positive" type="button" id="cups-copy-install">复制 SSH 一键安装命令</button>
 	</div>
-	<textarea id="cups-install-command" readonly rows="5" style="width:100%;font-family:monospace">URLS='https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh https://ghfast.top/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh https://gh-proxy.com/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh https://ghproxy.net/https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh'; for u in $URLS; do wget -q -T 30 -O /tmp/install-cups.sh "$u" && [ -s /tmp/install-cups.sh ] && grep -q '^#!/bin/sh$' /tmp/install-cups.sh && break; done; [ -s /tmp/install-cups.sh ] && grep -q '^#!/bin/sh$' /tmp/install-cups.sh && sh /tmp/install-cups.sh</textarea>
+	<textarea id="cups-install-command" readonly rows="8" style="width:100%;font-family:monospace">set -eu
+DIR=/tmp/cups-hp1010-install
+BASE=https://github.com/ywk20190318/mipsle-cups/releases/download/v1.0.2
+mkdir -p "$DIR"
+cd "$DIR"
+wget -q -T 60 -O install-cups.sh https://raw.githubusercontent.com/ywk20190318/mipsle-cups/main/scripts/install-cups.sh
+for f in cups-2.2.12-r10.apk ghostscript-10.08.0-r1.apk hp1010-driver-1.0-r1.apk luci-app-cups-1.0-r2.apk SHA256SUMS; do
+  wget -q -T 120 -O "$f" "$BASE/$f"
+done
+[ -s install-cups.sh ] && grep -q '^#!/bin/sh$' install-cups.sh
+sh ./install-cups.sh</textarea>
 	<p class="cups-muted">代理可能临时失效；安装器会自动回退并校验 APK。不会格式化存储设备或写入 /dev/mtd*。HP1010 真实出纸仍需实机验证。</p>
-	<p><a href="https://github.com/ywk20190318/mipsle-cups/releases/tag/v1.0.0" target="_blank" rel="noreferrer">查看 v1.0.0 Release 和全部安装包</a></p>
+	<p><a href="https://github.com/ywk20190318/mipsle-cups/releases/tag/v1.0.2" target="_blank" rel="noreferrer">查看 v1.0.2 Release 和全部安装包</a></p>
 </div>
 \n<div class="cups-panel">
 	<h3><%:CUPS 服务%></h3>
