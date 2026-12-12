@@ -177,7 +177,7 @@ jobs:
       - name: Validate APK metadata, target architecture, payloads, and scripts
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           CHECK="$RUNNER_TEMP/apk-validation"
           APK_TOOL="$RUNNER_TEMP/sdk/staging_dir/host/bin/apk"
