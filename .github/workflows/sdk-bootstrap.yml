@@ -122,56 +122,45 @@ jobs:
           ./scripts/feeds install -a
           make defconfig
 
-      - name: Reuse previously published non-CUPS packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/reused-packages"
-          mkdir -p "$OUT"
-          BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/v1.0.0"
-          for APK in \
-            ghostscript-10.08.0-r1.apk \
-            hp1010-driver-1.0-r1.apk \
-            luci-app-cups-1.0-r1.apk; do
-            curl -fL --retry 3 "$BASE/$APK" -o "$OUT/$APK"
-            test -s "$OUT/$APK"
-          done
-          echo "Reused the three existing non-CUPS release packages; no rebuild."
-
-      - name: Build CUPS server package only
+      - name: Build all four printer packages from current source
         shell: bash
         run: |
           set -euo pipefail
           export TERM=xterm
           cd "$RUNNER_TEMP/sdk"
-          make package/cups/compile V=s -j2
+          make package/cups/compile package/ghostscript/compile package/hp1010/compile package/luci-app-cups/compile V=s -j2
 
-      - name: Collect rebuilt CUPS and reused package artifacts
+      - name: Collect all four rebuilt package artifacts
         shell: bash
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/mipsle-cups-packages"
           mkdir -p "$OUT"
-          CUPS_APK="$(find "$RUNNER_TEMP/sdk/bin/packages" -type f -name 'cups-2.2.12-r10.apk' -print -quit)"
-          test -n "$CUPS_APK" && test -s "$CUPS_APK"
-          cp "$CUPS_APK" "$OUT/"
-          cp "$RUNNER_TEMP/reused-packages/"*.apk "$OUT/"
-          test -s "$OUT/cups-2.2.12-r10.apk"
-          test -s "$OUT/ghostscript-10.08.0-r1.apk"
-          test -s "$OUT/hp1010-driver-1.0-r1.apk"
-          test -s "$OUT/luci-app-cups-1.0-r1.apk"
+          SDK_OUT="$RUNNER_TEMP/sdk/bin/packages"
+          for APK in \
+            cups-2.2.12-r10.apk \
+            ghostscript-10.08.0-r1.apk \
+            hp1010-driver-1.0-r1.apk \
+            luci-app-cups-1.0-r2.apk; do
+            FOUND="$(find "$SDK_OUT" -type f -name "$APK" -print -quit)"
+            if [ -z "$FOUND" ] || [ ! -s "$FOUND" ]; then
+              echo "::error::Expected freshly built package not found: $APK"
+              find "$SDK_OUT" -type f -name '*.apk' -printf '%f\\n' | sort
+              exit 1
+            fi
+            cp "$FOUND" "$OUT/$APK"
+          done
           COUNT="$(find "$OUT" -maxdepth 1 -type f -name '*.apk' | wc -l)"
           if [ "$COUNT" -ne 4 ]; then
-            echo "::error::Expected exactly 4 APKs, found $COUNT"
-            find "$OUT" -maxdepth 1 -type f -printf '%f\n' | sort
+            echo "::error::Expected exactly 4 freshly built APKs, found $COUNT"
             exit 1
           fi
           cp "$RUNNER_TEMP/sdk-check.txt" "$OUT/"
           {
-            echo "CUPS: rebuilt from current source"
-            echo "Ghostscript, HP1010 driver, LuCI: reused unchanged from v1.0.0"
+            echo "All four packages rebuilt from current repository source."
+            echo "No package APKs were reused from previous Releases."
             echo "Package files:"
-            find "$OUT" -maxdepth 1 -type f -name '*.apk' -printf '%f\n' | sort
+            find "$OUT" -maxdepth 1 -type f -name '*.apk' -printf '%f\\n' | sort
           } | tee "$OUT/BUILD-REPORT.txt"
 
       - name: Validate APK metadata, target architecture, payloads, and scripts
@@ -191,7 +180,7 @@ jobs:
             "cups-2.2.12-r10.apk|cups|2.2.12-r10|mipsel_24kc" \
             "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1|mipsel_24kc" \
             "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1|mipsel_24kc" \
-            "luci-app-cups-1.0-r1.apk|luci-app-cups|1.0-r1|mipsel_24kc"; do
+            "luci-app-cups-1.0-r2.apk|luci-app-cups|1.0-r2|mipsel_24kc"; do
             IFS='|' read -r APK PKG VERSION ARCH <<< "$spec"
             FILE="$OUT/$APK"
             test -s "$FILE"
