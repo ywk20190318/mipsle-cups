@@ -1,10 +1,10 @@
 # MIPSLE CUPS: Network Printing on OpenWrt Routers
 
-[简体中文](README.md) · [Latest stable release](https://github.com/ywk20190318/mipsle-cups/releases/latest) · [All releases](https://github.com/ywk20190318/mipsle-cups/releases) · [Printer porting guide](docs/PRINTER_PORTING_EN.md)
+[简体中文](README.md) · [Source packages](https://github.com/ywk20190318/mipsle-cups/tree/main/package) · [Printer porting guide](docs/PRINTER_PORTING_EN.md)
 
 This project packages CUPS, Ghostscript, an HP LaserJet 1010-specific driver, and a LuCI management page for a specific OpenWrt target.
 
-> **Recommended for normal users: download the complete \`cups-hp1010-offline.zip\` bundle.** Do not mix APKs, checksums, or installer scripts from different releases. The links below use GitHub's \`latest\` release paths so they follow the current stable release.
+> **Fixed archive: v1.0.5.** Automatic SDK builds and automatic releases have been disabled. Download the files directly from the repository root; you no longer need to follow a changing “latest release” URL. GitHub Release v1.0.5 is retained as the source build and validation record.
 
 ## 1. Supported platform
 
@@ -13,249 +13,154 @@ This project packages CUPS, Ghostscript, an HP LaserJet 1010-specific driver, an
 | Router | JDCloud RE-SP-01B |
 | SoC | MediaTek MT7621 |
 | OpenWrt | 25.12.5 |
-| Target | \`ramips/mt7621\` |
-| Package architecture | \`mipsel_24kc\` |
+| Target | `ramips/mt7621` |
+| Package architecture | `mipsel_24kc` |
 | ABI | MIPS little-endian / musl / soft-float |
-| Package manager | OpenWrt 25.12 \`apk\` |
+| Package manager | OpenWrt 25.12 `apk` |
 | Required privilege | root |
 
 Check the router before installing:
 
-\`\`\`sh
+```sh
 grep -E '^(DISTRIB_RELEASE|DISTRIB_TARGET|DISTRIB_ARCH)=' /etc/openwrt_release
-\`\`\`
+apk --print-arch
+```
 
-These packages are built for the exact platform above. A device having a MIPS CPU is not sufficient: the OpenWrt release, target, architecture, and ABI must match. Stop if they do not match.
+The release, target, and architecture must match OpenWrt 25.12.5, ramips/mt7621, and mipsel_24kc. Do not force-install these APKs on a different firmware or architecture.
 
-## 2. Downloads
+## 2. Downloads from the repository root
 
-**Recommended: complete offline bundle**
+All files below are stored directly in the repository root. Click a filename to view or download it. The complete ZIP is recommended.
 
-[Download cups-hp1010-offline.zip from the latest stable release](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/cups-hp1010-offline.zip)
+### Complete installer bundle
 
-[Open the latest stable release and its assets](https://github.com/ywk20190318/mipsle-cups/releases/latest)
+- [cups-hp1010-offline.zip](cups-hp1010-offline.zip) — four APKs, both shell scripts, checksums, and reports.
+- [cups-hp1010-offline.zip.sha256](cups-hp1010-offline.zip.sha256) — SHA-256 checksum of the ZIP itself.
 
-The release contains these individual assets:
+### Four packages
 
 | File | Purpose |
 |---|---|
-| \`cups-hp1010-offline.zip\` | Recommended bundle: installer, four APKs, checksums, and reports |
-| \`cups-2.2.12-r10.apk\` | CUPS print service |
-| \`ghostscript-10.08.0-r1.apk\` | Ghostscript PDF/PostScript renderer |
-| \`hp1010-driver-1.0-r1.apk\` | HP LaserJet 1010-specific driver |
-| \`luci-app-cups-1.0-r2.apk\` | LuCI management page |
-| \`SHA256SUMS\` | SHA-256 checksums for the four APKs |
-| \`cups-hp1010-offline.zip.sha256\` | Checksum of the ZIP itself, when present in the release |
-| \`BUILD-REPORT.txt\` | Build report |
-| \`VALIDATION-REPORT.txt\` | Package validation report |
+| [cups-2.2.12-r10.apk](cups-2.2.12-r10.apk) | CUPS print service |
+| [ghostscript-10.08.0-r1.apk](ghostscript-10.08.0-r1.apk) | Ghostscript PDF/PostScript renderer |
+| [hp1010-driver-1.0-r1.apk](hp1010-driver-1.0-r1.apk) | HP LaserJet 1010-specific driver |
+| [luci-app-cups-1.0-r2.apk](luci-app-cups-1.0-r2.apk) | LuCI management page |
 
-Individual latest-release links:
+### Installer scripts
 
-- [CUPS APK](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/cups-2.2.12-r10.apk)
-- [Ghostscript APK](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/ghostscript-10.08.0-r1.apk)
-- [HP1010 driver APK](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/hp1010-driver-1.0-r1.apk)
-- [LuCI APK](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/luci-app-cups-1.0-r2.apk)
-- [SHA256SUMS](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/SHA256SUMS)
+| File | Purpose |
+|---|---|
+| [install-cups.sh](install-cups.sh) | **One-click installer**: checks the platform, verifies all four APKs, updates package indexes, and installs the components |
+| [install-hp1010.sh](install-hp1010.sh) | Local printer setup: creates the HP1010 CUPS queue after CUPS is installed and the USB printer is connected |
 
-Use the ZIP whenever possible. It contains the installer script built alongside the APK set; the script is not a separately versioned release asset.
+### Checksums and reports
 
-## 3. Offline bundle contents and validation
+- [SHA256SUMS](SHA256SUMS) — SHA-256 manifest for the four APKs.
+- [BUILD-REPORT.txt](BUILD-REPORT.txt) — build source and target platform.
+- [VALIDATION-REPORT.txt](VALIDATION-REPORT.txt) — static APK validation report.
+- [OFFLINE-BUNDLE-REPORT.txt](OFFLINE-BUNDLE-REPORT.txt) — ZIP contents and validation record.
 
-The ZIP uses a flat layout: all files are at the archive root. The bundle workflow assembles:
+## 3. Recommended installation: transfer the ZIP to the router
 
-1. \`install-cups.sh\`
-2. \`cups-2.2.12-r10.apk\`
-3. \`ghostscript-10.08.0-r1.apk\`
-4. \`hp1010-driver-1.0-r1.apk\`
-5. \`luci-app-cups-1.0-r2.apk\`
-6. \`SHA256SUMS\`
-7. \`BUILD-REPORT.txt\`
-8. \`VALIDATION-REPORT.txt\`
-9. \`OFFLINE-BUNDLE-REPORT.txt\`
+1. Download [cups-hp1010-offline.zip](cups-hp1010-offline.zip) on a PC and extract it.
+2. Use WinSCP, SFTP, or SCP to upload **all extracted files** to one router directory, for example `/tmp/cups-hp1010-offline/`.
+3. Connect to the router over SSH and verify the APKs:
 
-Before creating the archive, GitHub Actions downloads the four APKs and reports from the same latest release, checks the APK count, checks that required reports exist, requires PASS in the validation report, verifies all four APK checksums, copies the installer, and runs \`sh -n\` on it. The archive validation step checks ZIP CRC, the exact expected file list, and the SHA-256 values of the APKs inside the ZIP. The ZIP is uploaded to that same release.
-
-## 4. Recommended installation: download on a PC, then transfer to the router
-
-### Step 1: Download and extract
-
-Download [the latest offline ZIP](https://github.com/ywk20190318/mipsle-cups/releases/latest/download/cups-hp1010-offline.zip) on your PC and extract it with Windows Explorer or another ZIP utility.
-
-Make sure the extracted directory contains \`install-cups.sh\`, all four APKs, and \`SHA256SUMS\`.
-
-### Step 2: Transfer the extracted files
-
-Use WinSCP, SFTP, or SCP to upload **all extracted files** to one directory on the router, for example:
-
-\`/tmp/cups-hp1010-offline/\`
-
-Upload the files, not just the ZIP. Do not add another nested directory level.
-
-### Step 3: Verify the APK checksums
-
-Log in to the router over SSH as root:
-
-\`\`\`sh
+```sh
 cd /tmp/cups-hp1010-offline
-ls -lh
 sha256sum -c SHA256SUMS
-\`\`\`
+```
 
-All four APK entries must report \`OK\`. If any file is missing or reports \`FAILED\`, stop and re-download/re-transfer the complete ZIP.
+All four APKs must report `OK`. Stop and download the bundle again if any file is missing or fails verification.
 
-If the release provides \`cups-hp1010-offline.zip.sha256\`, verify the ZIP on the PC as well:
+4. Run the one-click installer:
 
-\`\`\`sh
-sha256sum -c cups-hp1010-offline.zip.sha256
-\`\`\`
-
-On Windows PowerShell, run \`Get-FileHash .\\cups-hp1010-offline.zip -Algorithm SHA256\` and compare the result with the release sidecar file.
-
-### Step 4: Run the installer
-
-\`\`\`sh
-cd /tmp/cups-hp1010-offline
+```sh
 sh ./install-cups.sh
-\`\`\`
+```
 
-Run the script as a separate process using \`sh\`; do not paste its body directly into the interactive SSH shell.
+The script checks root access, OpenWrt release, target, and architecture; verifies all four APKs; runs `apk update`; installs the local APKs and their required dependencies with `apk add`; checks the installed packages; and enables/restarts CUPS.
 
-The script checks root access and the exact OpenWrt release/target/architecture, checks the four APKs and checksum file, verifies APK SHA-256 values, runs \`apk update\`, installs the four local APKs with \`apk add\`, verifies package installation, then enables and restarts \`cupsd\`.
+### Optional: create the HP1010 printer queue
 
-The script uses \`set -eu\`: a failed system check, checksum, feed update, or installation stops the script. Review the complete terminal output.
+After CUPS is installed, connect and power on the HP LaserJet 1010, then run:
 
-## 5. What “offline installer” means
+```sh
+sh ./install-hp1010.sh
+```
 
-**The ZIP is an offline bundle of this project's four APKs and installer; it is not a complete offline copy of every OpenWrt dependency.**
+This script only discovers the USB printer and creates its CUPS queue. It does not install the packages; CUPS commands, the HP1010 PPD, and the USB printer must already be available.
 
-The router does not need to fetch the four project APKs from GitHub when you transfer the extracted bundle from a PC. However, the installer runs \`apk update\`, and some runtime dependencies are provided by the configured OpenWrt package feeds. The package manager may still need network access to retrieve dependencies that are not included in the four project APKs.
+## 4. Network requirements of the offline bundle
 
-- Download the ZIP on a PC and transfer it over the LAN if the router cannot reach GitHub.
-- The router still needs access to compatible OpenWrt feeds during installation.
-- A completely disconnected router may fail at \`apk update\` or dependency resolution. This bundle must not be described as a fully self-contained, no-network dependency image.
-- Do not bypass dependency checks or install packages built for another architecture.
+**The ZIP contains this project's four APKs and installer scripts, but it is not a complete OpenWrt dependency closure and is not guaranteed to install with the router fully offline.**
 
-## 6. Package components
+The installer runs `apk update`; some system dependencies are supplied by the configured OpenWrt package feeds. Therefore:
+- Download the project files on a PC and transfer them over the LAN if preferred.
+- During installation, the router still needs access to package feeds matching its firmware.
+- A fully disconnected router may fail during index updates or dependency resolution.
+- Do not bypass dependency checks, remove dependencies, or install packages for another architecture.
+
+## 5. Package overview
 
 | Package | Version | Purpose |
 |---|---:|---|
-| CUPS | 2.2.12-r10 | Print scheduler, IPP service, USB backend, command-line tools, and service configuration |
-| Ghostscript | 10.08.0-r1 | PDF/PostScript interpreter and renderer; the HP1010 path uses \`pxlmono\` |
-| HP1010 Driver | 1.0-r1 | HP LaserJet 1010-specific PPD, filter, and PCL-XL session-sequence handling |
+| CUPS | 2.2.12-r10 | Print scheduling, IPP service, USB backend, command-line tools, and service configuration |
+| Ghostscript | 10.08.0-r1 | PDF/PostScript interpretation and rendering |
+| HP1010 Driver | 1.0-r1 | HP LaserJet 1010 PPD, filters, and PCL-XL session handling |
 | LuCI App | 1.0-r2 | OpenWrt graphical management page |
 
-Package dependencies are declared in APK metadata and resolved by \`apk\`. The HP1010 driver depends on CUPS, Ghostscript, and Avahi; the LuCI app depends on the LuCI runtime and printing components.
+The HP LaserJet 1010 is a host-based printer. This driver uses Ghostscript's `pxlmono` output path and a dedicated filter for the HP1010 PCL-XL session sequence. Compatibility with HP1018, HP1020, or other models is not implied.
 
-The HP LaserJet 1010 is a host-based printer. This project uses Ghostscript's \`pxlmono\` path and an HP1010-specific filter for its PCL-XL session sequence. This is not a generic PCL5e driver and does not imply compatibility with the HP1018, HP1020, or other models.
+## 6. Post-install checks
 
-## 7. Post-install checks
+Check the packages:
 
-Check the four packages:
-
-\`\`\`sh
+```sh
 for p in cups ghostscript hp1010-driver luci-app-cups; do
-    if apk info -e "$p" >/dev/null 2>&1; then
-        echo "[installed] $p"
-    else
-        echo "[missing] $p"
-    fi
+    apk info -e "$p" >/dev/null 2>&1 && echo "[installed] $p" || echo "[missing] $p"
 done
-\`\`\`
+```
 
-Check CUPS and its local web page:
+Check the service and native CUPS page:
 
-\`\`\`sh
+```sh
 /etc/init.d/cupsd status
 wget -qO- http://127.0.0.1:631/ | head
-\`\`\`
+```
 
-Then open \`http://ROUTER-IP:631/\` from a trusted LAN client. This is the native CUPS web interface.
-
-In LuCI, open **Services → Printer Management**. The page provides CUPS service controls, USB printer discovery, queue creation/management, unfinished-job listing/cancellation, and error-log viewing.
-
-LuCI and the native CUPS TCP 631 interface are separate entry points. Opening one does not prove the other or the complete print path works.
+From a LAN browser, open `http://ROUTER-IP:631/`. The LuCI entry is **Services → Printer Management**. The LuCI page and native CUPS TCP 631 page are separate interfaces.
 
 Check USB discovery and queues:
 
-\`\`\`sh
+```sh
 lpinfo -v
 lpstat -t
 logread | grep -i cups
-\`\`\`
+```
 
-USB detection, a working web page, and successful queue creation do not prove that a physical printer has printed successfully. Connect the exact printer model and run a real test job.
+CI static APK validation does not replace a physical HP1010 print test and does not prove Android/Mopria discovery or printing end-to-end. Real printing must be tested with the printer attached.
 
-## 8. Troubleshooting
+## 7. Project status and maintenance
 
-### System or architecture mismatch
+- Current archive: **v1.0.5**.
+- Automatic SDK builds, automatic version increments, and automatic Release publishing are disabled.
+- APKs, ZIP, scripts, checksums, and reports in the repository root are the fixed download archive.
+- Any future package update requires an explicit maintainer-initiated build, validation, and archive operation. Ordinary source or documentation commits will not create a new version.
 
-Run \`cat /etc/openwrt_release\` and verify OpenWrt 25.12.5, \`ramips/mt7621\`, and \`mipsel_24kc\`. Stop if any value differs.
+## 8. Build from source
 
-### Missing files or checksum failures
+Normal users do not need to build the packages. Developers must use the matching OpenWrt 25.12.5 MT7621 SDK, target, and architecture. Build definitions are in `package/`; the SDK workflow is `.github/workflows/sdk-bootstrap.yml`. Automatic builds are disabled; the workflow can only be started manually.
 
-Ensure all files came from one latest release and that the ZIP was fully extracted. Do not mix APKs, checksum files, or installer scripts from different releases.
+## 9. Printer driver porting
 
-### \`apk update\` or dependency download fails
+The current HP1010 driver is not a generic printer driver. Porting another model requires identifying its exact model, print language and data stream, preparing the appropriate PPD or IPP capabilities, porting filters and runtime dependencies, and testing both data output and physical printing.
 
-Check DNS, network connectivity, and \`/etc/apk/repositories\`. Feeds must match the installed OpenWrt release and architecture. Fix feed connectivity before retrying.
+See the [printer driver porting guide](docs/PRINTER_PORTING_EN.md).
 
-### CUPS web page does not open
+## 10. Security, licenses, and issue reports
 
-\`\`\`sh
-/etc/init.d/cupsd status
-logread | grep -i cups
-wget -qO- http://127.0.0.1:631/ | head
-\`\`\`
-
-If localhost works but LAN clients cannot connect, inspect LAN routing and firewall rules. Never expose TCP 631 directly to the public Internet.
-
-### No USB printer is found
-
-Check printer power, cable, USB port, and kernel-level device detection. An Avahi service file does not prove a physical USB printer is connected or that mDNS/Android/Mopria discovery works end to end.
-
-### Queue exists but nothing prints
-
-Make sure the queue uses the HP LaserJet 1010 driver rather than a Raw queue. Check CUPS logs, job status, and printer status. Package installation or queue creation alone is not physical print validation.
-
-## 9. Validation and support scope
-
-Use \`BUILD-REPORT.txt\` and \`VALIDATION-REPORT.txt\` attached to the corresponding release for build and package-check results. Static CI checks are not a substitute for hardware printing.
-
-| Item | Status |
-|---|---|
-| Four APK build and package checks | See the matching release validation report |
-| APK SHA-256 | Provided by that release's \`SHA256SUMS\` |
-| Offline ZIP contents and checks | See the matching bundle workflow run and release assets |
-| CUPS service and web page | Basic checks have been performed on the target router |
-| Physical HP LaserJet 1010 printing | Requires real hardware testing; not established by CI alone |
-| Android/Mopria discovery and printing | End-to-end testing remains necessary |
-| Other printer models | Not included in the default support claim |
-
-## 10. Build from source
-
-This section is for developers; normal users do not need to compile the packages. Use the matching OpenWrt 25.12.5 MT7621 SDK:
-
-\`\`\`sh
-./scripts/feeds update -a
-./scripts/feeds install -a
-make defconfig
-make package/ghostscript/compile V=s -j2
-make package/cups/compile V=s -j2
-make package/hp1010/compile V=s -j2
-make package/luci-app-cups/compile V=s -j2
-\`\`\`
-
-GitHub Actions performs the SDK build, package validation, release publication, and offline-bundle assembly. Do not mix SDK outputs from other OpenWrt releases or architectures.
-
-## 11. Porting another printer
-
-The HP1010 driver is not a universal printer driver. A new model requires exact model identification, print-language/data-stream research, an appropriate PPD or verified driverless IPP support, filters and runtime dependencies, data-stream tests, and physical print validation.
-
-See the [printer driver porting and build guide](docs/PRINTER_PORTING_EN.md).
-
-## 12. Security, licenses, and issue reports
-
-- Keep CUPS TCP 631 restricted to trusted LAN clients; do not expose it to WAN/public networks.
-- Enable Avahi/mDNS only when LAN discovery is required.
-- CUPS, Ghostscript, and driver components retain their respective upstream licenses. The Ghostscript package uses AGPL-3.0-only; check each package's metadata and upstream license for the other components.
-- When filing an issue, include router model, OpenWrt release, target/architecture, release tag, installation logs, exact printer model, connection method, and actual test results. Do not upload print streams containing private document content.
+- Do not expose the CUPS TCP 631 management port to WAN/the public Internet; restrict access to trusted LAN clients.
+- Enable Avahi/mDNS only when local network discovery is needed.
+- CUPS, Ghostscript, and driver components retain their respective upstream licenses; consult package metadata and upstream license files.
+- When filing an issue, include the router model, OpenWrt release, target/architecture, archive version, installation log, and exact printer model. Do not upload private print documents.

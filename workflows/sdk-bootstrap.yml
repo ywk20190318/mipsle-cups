@@ -1,0 +1,323 @@
+name: MIPSLE SDK bootstrap and package build
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "package/**"
+      - "README.md"
+      - "scripts/**"
+      - "docs/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mipsle-cups-build-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build CUPS and HP1010 packages (MT7621 MIPSLE)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl ca-certificates zstd file build-essential python3 rsync lua5.1
+
+      - name: Download and verify official SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://downloads.openwrt.org/releases/25.12.5/targets/ramips/mt7621"
+          INDEX="$(curl -fsSL "$BASE/")"
+          SDK_FILE="$(printf '%s' "$INDEX" | grep -oE 'openwrt-sdk-25\.12\.5-ramips-mt7621_gcc-[0-9.]+_musl\.Linux-x86_64\.tar\.zst' | head -n1)"
+          if [ -z "$SDK_FILE" ]; then
+            echo "::error::Could not find the MT7621 MIPSLE SDK in $BASE"
+            printf '%s\n' "$INDEX" | grep -oE 'href="[^"]+sdk[^"]+"' || true
+            exit 1
+          fi
+          echo "SDK_FILE=$SDK_FILE" >> "$GITHUB_ENV"
+          curl -fL --retry 3 "$BASE/$SDK_FILE" -o "$RUNNER_TEMP/$SDK_FILE"
+          curl -fsSL "$BASE/sha256sums" -o "$RUNNER_TEMP/sha256sums"
+          cd "$RUNNER_TEMP"
+          SDK_SHA256="$(awk -v name="$SDK_FILE" '$2 == "*" name { print $1; found=1 } END { if (!found) exit 1 }' sha256sums)" || {
+            echo "::error::SDK checksum entry not found: $SDK_FILE"
+            grep -E 'openwrt-sdk-.*ramips-mt7621.*tar.zst' sha256sums || true
+            exit 1
+          }
+          printf '%s  %s\n' "$SDK_SHA256" "$SDK_FILE" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/sdk"
+          tar --zstd -xf "$SDK_FILE" -C "$RUNNER_TEMP/sdk" --strip-components=1
+
+      - name: Verify compiler architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$RUNNER_TEMP/sdk"
+          TOOLCHAIN_GCC="$(find "$SDK/staging_dir" -type f -name '*-gcc' -path '*/bin/*' | head -n1)"
+          test -n "$TOOLCHAIN_GCC"
+          TARGET="$("$TOOLCHAIN_GCC" -dumpmachine)"
+          echo "Compiler: $TOOLCHAIN_GCC"
+          echo "Target: $TARGET"
+          "$TOOLCHAIN_GCC" --version | head -n1
+          case "$TARGET" in
+            *mipsel*) ;;
+            *) echo "::error::Expected MIPS little-endian compiler, got $TARGET"; exit 1 ;;
+          esac
+          {
+            echo "SDK file: $SDK_FILE"
+            echo "Compiler target: $TARGET"
+            echo "Compiler: $TOOLCHAIN_GCC"
+          } | tee "$RUNNER_TEMP/sdk-check.txt"
+
+      - name: Add project packages to SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$RUNNER_TEMP/sdk"
+          mkdir -p "$SDK/package/cups" "$SDK/package/hp1010" "$SDK/package/ghostscript" "$SDK/package/luci-app-cups"
+          cp -a package/cups/. "$SDK/package/cups/"
+          cp -a package/hp1010/. "$SDK/package/hp1010/"
+          cp -a package/ghostscript/. "$SDK/package/ghostscript/"
+          cp -a package/luci-app-cups/. "$SDK/package/luci-app-cups/"
+          chmod +x "$SDK/package/cups/files/cupsd.init"
+          chmod +x "$SDK/package/hp1010/files/hp1010-filter" "$SDK/package/hp1010/files/install-hp1010.sh"
+          luac5.1 -p "$SDK/package/luci-app-cups/files/controller/cups.lua"
+
+      - name: Test HP1010 PXL stream injector on host
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -D_GNU_SOURCE -Wall -Wextra -Werror -O2 package/hp1010/src/pxl1010-inject.c -o "$RUNNER_TEMP/pxl1010-inject"
+          printf '@PJL ENTER LANGUAGE = PCLXL\n@PJL SET RESOLUTION=600\nA\001\002\003' > "$RUNNER_TEMP/input.pxl"
+          "$RUNNER_TEMP/pxl1010-inject" < "$RUNNER_TEMP/input.pxl" > "$RUNNER_TEMP/output.pxl"
+          python3 - "$RUNNER_TEMP/input.pxl" "$RUNNER_TEMP/output.pxl" <<'PY'
+          import pathlib, sys
+          source = pathlib.Path(sys.argv[1]).read_bytes()
+          actual = pathlib.Path(sys.argv[2]).read_bytes()
+          marker = b'@PJL ENTER LANGUAGE = PCLXL\n@PJL SET RESOLUTION=600\nA'
+          expected = source.replace(marker, marker + bytes.fromhex('c2 11 20 70 68 f8 91 46'), 1)
+          if actual != expected:
+              raise SystemExit('PXL1010 stream injector output mismatch')
+          print('PXL1010 stream injector test: PASS')
+          PY
+
+      - name: Prepare SDK configuration and package feeds
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TERM=xterm
+          cd "$RUNNER_TEMP/sdk"
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          make defconfig
+
+      - name: Build all four printer packages from current source
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TERM=xterm
+          cd "$RUNNER_TEMP/sdk"
+          make package/cups/compile package/ghostscript/compile package/hp1010/compile package/luci-app-cups/compile V=s -j2
+
+      - name: Collect all four rebuilt package artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/mipsle-cups-packages"
+          mkdir -p "$OUT"
+          SDK_OUT="$RUNNER_TEMP/sdk/bin/packages"
+          for APK in \
+            cups-2.2.12-r10.apk \
+            ghostscript-10.08.0-r1.apk \
+            hp1010-driver-1.0-r1.apk \
+            luci-app-cups-1.0-r2.apk; do
+            FOUND="$(find "$SDK_OUT" -type f -name "$APK" -print -quit)"
+            if [ -z "$FOUND" ] || [ ! -s "$FOUND" ]; then
+              echo "::error::Expected freshly built package not found: $APK"
+              find "$SDK_OUT" -type f -name '*.apk' -printf '%f\\n' | sort
+              exit 1
+            fi
+            cp "$FOUND" "$OUT/$APK"
+          done
+          COUNT="$(find "$OUT" -maxdepth 1 -type f -name '*.apk' | wc -l)"
+          if [ "$COUNT" -ne 4 ]; then
+            echo "::error::Expected exactly 4 freshly built APKs, found $COUNT"
+            exit 1
+          fi
+          cp "$RUNNER_TEMP/sdk-check.txt" "$OUT/"
+          {
+            echo "All four packages rebuilt from current repository source."
+            echo "No package APKs were reused from previous Releases."
+            echo "Package files:"
+            find "$OUT" -maxdepth 1 -type f -name '*.apk' -printf '%f\\n' | sort
+          } | tee "$OUT/BUILD-REPORT.txt"
+
+      - name: Validate APK metadata, target architecture, payloads, and scripts
+        shell: bash
+        run: |
+          set -euxo pipefail
+          OUT="$RUNNER_TEMP/mipsle-cups-packages"
+          CHECK="$RUNNER_TEMP/apk-validation"
+          APK_TOOL="$RUNNER_TEMP/sdk/staging_dir/host/bin/apk"
+          mkdir -p "$CHECK"
+          test -x "$APK_TOOL"
+          "$APK_TOOL" --version
+
+          # OpenWrt 25.12 uses APK v3 (ADB containers), not gzip/tar archives.
+          # Use the exact apk-tools binary shipped with the matching SDK.
+          for spec in \
+            "cups-2.2.12-r10.apk|cups|2.2.12-r10|mipsel_24kc" \
+            "ghostscript-10.08.0-r1.apk|ghostscript|10.08.0-r1|mipsel_24kc" \
+            "hp1010-driver-1.0-r1.apk|hp1010-driver|1.0-r1|mipsel_24kc" \
+            "luci-app-cups-1.0-r2.apk|luci-app-cups|1.0-r2|mipsel_24kc"; do
+            IFS='|' read -r APK PKG VERSION ARCH <<< "$spec"
+            FILE="$OUT/$APK"
+            test -s "$FILE"
+            MAGIC="$(head -c 4 "$FILE")"
+            if [ "$MAGIC" != "ADBd" ]; then
+              echo "::error::Invalid OpenWrt APK v3 magic for $APK: $MAGIC"
+              exit 1
+            fi
+            "$APK_TOOL" --allow-untrusted adbdump --format json "$FILE" > "$CHECK/$APK.json"
+            python3 - "$CHECK/$APK.json" "$PKG" "$VERSION" "$ARCH" <<'PY'
+          import json, sys
+          path, expected_name, expected_version, expected_arch = sys.argv[1:]
+          data = json.load(open(path, encoding="utf-8"))
+          def find_info(node):
+              if isinstance(node, dict):
+                  if all(k in node for k in ("name", "version", "arch")):
+                      if node["name"] == expected_name:
+                          return node
+                  for value in node.values():
+                      found = find_info(value)
+                      if found is not None:
+                          return found
+              elif isinstance(node, list):
+                  for value in node:
+                      found = find_info(value)
+                      if found is not None:
+                          return found
+              return None
+          info = find_info(data)
+          if info is None:
+              raise SystemExit(f"Cannot find APK metadata for {expected_name}: {data!r}")
+          actual = (str(info["name"]), str(info["version"]), str(info["arch"]))
+          expected = (expected_name, expected_version, expected_arch)
+          if actual != expected:
+              raise SystemExit(f"APK metadata mismatch: expected {expected}, got {actual}")
+          print(f"APK metadata PASS: {actual}")
+          PY
+            DEST="$CHECK/$PKG"
+            mkdir -p "$DEST"
+            "$APK_TOOL" --allow-untrusted extract --no-chown --destination "$DEST" "$FILE"
+          done
+
+          CUPS="$CHECK/cups"
+          test -s "$CUPS/usr/sbin/cupsd"
+          test -s "$CUPS/usr/lib/libcups.so.2"
+          test -s "$CUPS/usr/lib/libcupsimage.so.2"
+          readelf -d "$CUPS/usr/sbin/cupsd" | grep -Fq 'libcups.so.2'
+          readelf -d "$CUPS/usr/lib/libcupsimage.so.2" | grep -Fq 'libcups.so.2'
+
+          # nm -D reads the ELF dynamic symbol table. The previous readelf
+          # gate falsely rejected symbols that nm -D confirmed were exported.
+          LIBCUPS="$CUPS/usr/lib/libcups.so.2"
+          echo "=== libcups.so.2: defined dynamic symbols ==="
+          nm -D --defined-only "$LIBCUPS" | grep -E '(_cupsThreadCreate|cupsLangGet|cupsRemoveOption|httpGetFd|ippDelete|ippGetInteger|ippReadIO|ippTimeToDate|ppdFindOption|ppdInstallableConflict)' || true
+
+          for symbol in ppdInstallableConflict cupsRemoveOption cupsLangGet httpGetFd ippTimeToDate ippDelete ippReadIO _cupsThreadCreate ppdFindOption ippGetInteger; do
+            nm -D --defined-only "$LIBCUPS" | awk -v symbol="$symbol" '
+              {
+                name = $NF
+                sub(/@.*/, "", name)
+                if (name == symbol && $2 ~ /^[TW]$/) found=1
+              }
+              END { exit !found }
+            ' || {
+              echo "::error::libcups.so.2 dynamic symbol table does not define required API: $symbol"
+              exit 1
+            }
+          done
+          test -s "$CUPS/etc/cups/cupsd.conf"
+          test -s "$CUPS/etc/cups/cups-files.conf"
+          ! grep -Eq '^(ServerRoot|User|Group|SystemGroup|AccessLog|ErrorLog|PageLog)[[:space:]]' "$CUPS/etc/cups/cupsd.conf"
+          grep -Fq 'User nobody' "$CUPS/etc/cups/cups-files.conf"
+          grep -Fq 'DocumentRoot /usr/share/doc/cups' "$CUPS/etc/cups/cups-files.conf"
+          find "$CUPS/usr/share/doc/cups" -type f \( -name '*.html' -o -name '*.htm' \) -print -quit | grep -q .
+
+          python3 - "$CHECK/hp1010-driver-1.0-r1.apk.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          def find_info(node):
+              if isinstance(node, dict):
+                  if all(k in node for k in ("name", "version", "arch")) and node["name"] == "hp1010-driver":
+                      return node
+                  for value in node.values():
+                      found = find_info(value)
+                      if found is not None: return found
+              elif isinstance(node, list):
+                  for value in node:
+                      found = find_info(value)
+                      if found is not None: return found
+              return None
+          info = find_info(data)
+          deps = info.get("depends", []) if info else []
+          if isinstance(deps, str): deps = deps.split()
+          deps = {str(x).lstrip("!") for x in deps}
+          required = {"cups", "ghostscript", "avahi-daemon"}
+          missing = required - deps
+          if missing: raise SystemExit("HP1010 dependency metadata missing: " + ", ".join(sorted(missing)))
+          print("HP1010 dependency metadata PASS")
+          PY
+
+          HP="$CHECK/hp1010-driver"
+          test -s "$HP/usr/lib/cups/filter/hp1010-filter"
+          test -s "$HP/usr/lib/cups/filter/pxl1010-inject"
+          test -s "$HP/usr/share/cups/model/HP-LaserJet_1010-PXL1010.ppd"
+          test -s "$HP/etc/avahi/services/cups.service"
+          test -s "$HP/usr/sbin/install-hp1010.sh"
+          sh -n "$HP/usr/lib/cups/filter/hp1010-filter"
+          sh -n "$HP/usr/sbin/install-hp1010.sh"
+
+          for DEST in "$CHECK/cups" "$CHECK/ghostscript" "$CHECK/hp1010-driver" "$CHECK/luci-app-cups"; do
+            while IFS= read -r -d '' ELF; do
+              readelf -h "$ELF" | grep -q 'Machine:.*MIPS' || {
+                echo "::error::Non-MIPS ELF found: $ELF"
+                exit 1
+              }
+            done < <(find "$DEST" -type f -print0 | while IFS= read -r -d '' F; do
+              file -b "$F" | grep -q '^ELF ' && printf '%s\0' "$F"
+            done)
+          done
+
+          UI="$CHECK/luci-app-cups"
+          test -s "$UI/usr/share/luci/menu.d/luci-app-cups.json"
+          test -s "$UI/usr/lib/lua/luci/controller/cups.lua"
+          test -s "$UI/usr/lib/lua/luci/view/cups/index.htm"
+          luac5.1 -p "$UI/usr/lib/lua/luci/controller/cups.lua"
+          python3 -m json.tool "$UI/usr/share/luci/menu.d/luci-app-cups.json" >/dev/null
+          grep -Fq '"admin/services/cups"' "$UI/usr/share/luci/menu.d/luci-app-cups.json"
+          grep -Fq '"type": "template"' "$UI/usr/share/luci/menu.d/luci-app-cups.json"
+          grep -Fq "USB 打印机" "$UI/usr/lib/lua/luci/view/cups/index.htm"
+
+          echo "Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, CUPS shared-library linkage, exported runtime symbols, split configuration and web document root, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS" | tee "$OUT/VALIDATION-REPORT.txt"
+
+      - name: Upload MIPSLE package artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mipsle-cups-hp1010-packages
+          path: ${{ runner.temp }}/mipsle-cups-packages/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,172 +1,109 @@
-name: Build offline installer bundle
+name: Archive fixed v1.0.5 packages into repository root
 
 on:
-  workflow_run:
-    workflows: ["Publish MIPSLE printer packages to GitHub Releases"]
-    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-offline-bundle.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: cups-offline-bundle
+  group: archive-v1.0.5-root
   cancel-in-progress: false
 
 jobs:
-  bundle:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+  archive:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: Checkout installer script
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download and verify the latest published packages
+      - name: Download fixed release assets
         env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v1.0.5
         shell: bash
         run: |
           set -euo pipefail
-          TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')"
-          test -n "$TAG" || { echo "::error::No published release found"; exit 1; }
-          mkdir -p bundle
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern '*.apk' \
-            --pattern 'SHA256SUMS' \
-            --pattern 'BUILD-REPORT.txt' \
-            --pattern 'VALIDATION-REPORT.txt' \
-            --dir bundle
-
-          APK_COUNT="$(find bundle -maxdepth 1 -type f -name '*.apk' | wc -l)"
-          if [ "$APK_COUNT" -ne 4 ]; then
-            echo "::error::Expected 4 APKs in $TAG, found $APK_COUNT"
-            find bundle -maxdepth 1 -type f -printf '%f\n' | sort
-            exit 1
-          fi
-          test -s bundle/SHA256SUMS
-          test -s bundle/BUILD-REPORT.txt
-          test -s bundle/VALIDATION-REPORT.txt
-          grep -Fq 'PASS' bundle/VALIDATION-REPORT.txt
-          (cd bundle && sha256sum -c SHA256SUMS)
-          cp scripts/install-cups.sh bundle/
+          mkdir -p "$RUNNER_TEMP/release" bundle
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.apk' --pattern 'SHA256SUMS' \
+            --pattern 'BUILD-REPORT.txt' --pattern 'VALIDATION-REPORT.txt' \
+            --dir "$RUNNER_TEMP/release"
+          test "$(find "$RUNNER_TEMP/release" -maxdepth 1 -name '*.apk' -type f | wc -l)" -eq 4
+          (cd "$RUNNER_TEMP/release" && sha256sum -c SHA256SUMS)
+          grep -Fq 'PASS' "$RUNNER_TEMP/release/VALIDATION-REPORT.txt"
+          cp "$RUNNER_TEMP/release/"*.apk bundle/
+          cp "$RUNNER_TEMP/release/SHA256SUMS" "$RUNNER_TEMP/release/BUILD-REPORT.txt" "$RUNNER_TEMP/release/VALIDATION-REPORT.txt" bundle/
+          cp scripts/install-cups.sh scripts/install-hp1010.sh bundle/
           sh -n bundle/install-cups.sh
-          echo "Release: $TAG" | tee bundle/OFFLINE-BUNDLE-REPORT.txt
-          echo "APK count: $APK_COUNT" | tee -a bundle/OFFLINE-BUNDLE-REPORT.txt
-          echo "Checksum validation: PASS" | tee -a bundle/OFFLINE-BUNDLE-REPORT.txt
+          sh -n bundle/install-hp1010.sh
+          {
+            echo "Archive source: GitHub Release $RELEASE_TAG"
+            echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
+            echo "APK count: 4"
+            echo "APK SHA256 verification: PASS"
+            echo "Installer shell syntax: PASS (2 scripts)"
+            echo "Physical HP1010 print test: NOT VERIFIED"
+            echo "Android/Mopria end-to-end test: NOT VERIFIED"
+          } > bundle/OFFLINE-BUNDLE-REPORT.txt
 
-      - name: Create and validate offline installer archive
+      - name: Build and validate offline ZIP
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist
-          zip -j dist/cups-hp1010-offline.zip bundle/*
-          test -s dist/cups-hp1010-offline.zip
-
-          python3 - dist/cups-hp1010-offline.zip <<'PY'
-          import hashlib
-          import sys
-          import zipfile
-
-          archive = sys.argv[1]
-          apk_names = {
-              "cups-2.2.12-r10.apk",
-              "ghostscript-10.08.0-r1.apk",
-              "hp1010-driver-1.0-r1.apk",
-              "luci-app-cups-1.0-r2.apk",
+          zip -j cups-hp1010-offline.zip bundle/*
+          python3 - cups-hp1010-offline.zip <<'PY'
+          import hashlib, sys, zipfile
+          apk = {
+              "cups-2.2.12-r10.apk", "ghostscript-10.08.0-r1.apk",
+              "hp1010-driver-1.0-r1.apk", "luci-app-cups-1.0-r2.apk"
           }
-          expected = apk_names | {
-              "install-cups.sh",
-              "SHA256SUMS",
-              "BUILD-REPORT.txt",
-              "VALIDATION-REPORT.txt",
-              "OFFLINE-BUNDLE-REPORT.txt",
+          expected = apk | {
+              "install-cups.sh", "install-hp1010.sh", "SHA256SUMS",
+              "BUILD-REPORT.txt", "VALIDATION-REPORT.txt", "OFFLINE-BUNDLE-REPORT.txt"
           }
-
-          with zipfile.ZipFile(archive) as zf:
-              bad_member = zf.testzip()
-              if bad_member:
-                  raise SystemExit(f"ZIP CRC check failed: {bad_member}")
-
-              names = zf.namelist()
-              if len(names) != len(set(names)):
-                  raise SystemExit("ZIP contains duplicate file names")
-              if set(names) != expected:
-                  missing = sorted(expected - set(names))
-                  extra = sorted(set(names) - expected)
-                  raise SystemExit(f"ZIP file list mismatch; missing={missing}, extra={extra}")
-
-              for name in expected:
-                  if zf.getinfo(name).file_size <= 0:
-                      raise SystemExit(f"ZIP contains an empty required file: {name}")
-
-              installer = zf.read("install-cups.sh")
-              if not installer.startswith(b"#!/bin/sh\n"):
-                  raise SystemExit("Installer is missing the expected /bin/sh shebang")
-
-              checksum_lines = zf.read("SHA256SUMS").decode("utf-8").splitlines()
-              checksums = {}
-              for line in checksum_lines:
-                  parts = line.strip().split(None, 1)
-                  if len(parts) != 2:
-                      raise SystemExit(f"Invalid SHA256SUMS line: {line!r}")
-                  checksums[parts[1].lstrip("*")] = parts[0].lower()
-
-              if set(checksums) != apk_names:
-                  raise SystemExit("SHA256SUMS does not contain exactly the four release APKs")
-
-              for name in sorted(apk_names):
-                  actual = hashlib.sha256(zf.read(name)).hexdigest()
-                  if actual != checksums[name]:
-                      raise SystemExit(f"Embedded APK checksum mismatch: {name}")
-                  print(f"{name}: OK")
-
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              bad = z.testzip()
+              if bad: raise SystemExit("ZIP CRC failed: " + bad)
+              names = z.namelist()
+              if len(names) != len(set(names)) or set(names) != expected:
+                  raise SystemExit("ZIP member list mismatch: " + repr(names))
+              for n in expected:
+                  if z.getinfo(n).file_size <= 0: raise SystemExit("Empty member: " + n)
+              checks = {}
+              for line in z.read("SHA256SUMS").decode().splitlines():
+                  h, n = line.strip().split(None, 1); checks[n.lstrip("*")] = h.lower()
+              if set(checks) != apk: raise SystemExit("SHA256SUMS must cover exactly four APKs")
+              for n in apk:
+                  if hashlib.sha256(z.read(n)).hexdigest() != checks[n]:
+                      raise SystemExit("APK checksum mismatch: " + n)
           print("ZIP CRC: PASS")
-          print(f"ZIP contents: PASS ({len(expected)} files)")
+          print("ZIP contents: PASS (10 files)")
           print("Embedded APK SHA256: PASS (4 APKs)")
           PY
+          sha256sum cups-hp1010-offline.zip > cups-hp1010-offline.zip.sha256
 
-          (
-            cd dist
-            sha256sum cups-hp1010-offline.zip > cups-hp1010-offline.zip.sha256
-            cat cups-hp1010-offline.zip.sha256
-          )
-
-      - name: Upload offline installer and checksum to the matching release
-        env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+      - name: Copy fixed packages and scripts into repository root
         shell: bash
         run: |
           set -euo pipefail
-          TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')"
-          gh release upload "$TAG" \
-            dist/cups-hp1010-offline.zip \
-            dist/cups-hp1010-offline.zip.sha256 \
-            --repo "$GITHUB_REPOSITORY" --clobber
-
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > dist/release.json
-          python3 - "$TAG" dist/cups-hp1010-offline.zip dist/cups-hp1010-offline.zip.sha256 dist/release.json <<'PY'
-          import hashlib
-          import json
-          import os
-          import sys
-
-          tag, zip_path, checksum_path, release_path = sys.argv[1:]
-          release = json.load(open(release_path, encoding="utf-8"))
-          if release.get("tag_name") != tag or release.get("draft") or release.get("prerelease"):
-              raise SystemExit("Target release is not the expected published stable release")
-
-          assets = {asset["name"]: asset for asset in release.get("assets", [])}
-          for path in (zip_path, checksum_path):
-              name = os.path.basename(path)
-              if name not in assets:
-                  raise SystemExit(f"Uploaded release asset is missing: {name}")
-              asset = assets[name]
-              data = open(path, "rb").read()
-              digest = "sha256:" + hashlib.sha256(data).hexdigest()
-              if asset.get("size") != len(data):
-                  raise SystemExit(f"Uploaded asset size mismatch: {name}")
-              if asset.get("digest") != digest:
-                  raise SystemExit(f"Uploaded asset digest mismatch: {name}")
-              print(f"{name}: remote size and SHA256 verified")
-          PY
+          cp bundle/*.apk bundle/SHA256SUMS bundle/BUILD-REPORT.txt bundle/VALIDATION-REPORT.txt bundle/OFFLINE-BUNDLE-REPORT.txt .
+          cp scripts/install-cups.sh scripts/install-hp1010.sh .
+          git add cups-hp1010-offline.zip cups-hp1010-offline.zip.sha256 \
+            cups-2.2.12-r10.apk ghostscript-10.08.0-r1.apk \
+            hp1010-driver-1.0-r1.apk luci-app-cups-1.0-r2.apk \
+            install-cups.sh install-hp1010.sh SHA256SUMS \
+            BUILD-REPORT.txt VALIDATION-REPORT.txt OFFLINE-BUNDLE-REPORT.txt
+          if git diff --cached --quiet; then
+            echo "Repository root already contains the fixed archive."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "archive: store verified v1.0.5 packages in repository root"
+          git push

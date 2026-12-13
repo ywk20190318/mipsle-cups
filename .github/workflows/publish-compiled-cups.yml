@@ -1,62 +1,14 @@
-name: Publish successfully built CUPS r10 package
+name: Legacy CUPS prerelease publisher
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/publish-compiled-cups.yml"
+  workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: read
+  contents: read
 
 jobs:
-  publish-cups:
-    name: Publish CUPS r10 build artifact
+  disabled:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Download the successful CUPS build artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          BUILD_RUN_ID: "47783344559"
-        shell: bash
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/cups-release"
-          mkdir -p "$OUT"
-          gh run download "$BUILD_RUN_ID" --repo "$REPOSITORY" --name mipsle-cups-hp1010-packages --dir "$OUT"
-          test -s "$OUT/cups-2.2.12-r10.apk"
-          test "$(head -c 4 "$OUT/cups-2.2.12-r10.apk")" = "ADBd"
-          sha256sum "$OUT/cups-2.2.12-r10.apk" > "$OUT/SHA256SUMS"
-          {
-            echo "Package: cups 2.2.12-r10"
-            echo "Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc"
-            echo "Source build run: $BUILD_RUN_ID"
-            echo "CUPS compilation: SUCCESS"
-            echo "APK metadata and architecture checks: PASSED in the build job"
-            echo "Full four-package integration validation: INCOMPLETE (the build job stopped during later validation)"
-            echo "This prerelease contains only the newly compiled CUPS package. The existing Ghostscript, HP1010 and LuCI release assets are unchanged."
-            echo "Physical printer and end-to-end printing tests: NOT VERIFIED"
-          } > "$OUT/BUILD-STATUS.txt"
-
-      - name: Create prerelease without replacing existing releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if gh release view v1.0.1 --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::v1.0.1 already exists; refusing to overwrite."
-            exit 1
-          fi
-          gh release create v1.0.1 \
-            "$RUNNER_TEMP/cups-release/cups-2.2.12-r10.apk" \
-            "$RUNNER_TEMP/cups-release/SHA256SUMS" \
-            "$RUNNER_TEMP/cups-release/BUILD-STATUS.txt" \
-            --repo "$REPOSITORY" \
-            --title "CUPS 2.2.12-r10 build artifact (prerelease)" \
-            --prerelease \
-            --notes "CUPS r10 compiled successfully from the repository source using the official OpenWrt 25.12.5 MT7621 SDK. This prerelease publishes the CUPS APK only. The subsequent full package validation did not complete, so this is not represented as a fully validated printer package set. Existing v1.0.0 assets are retained unchanged."
+      - name: Automatic publishing disabled
+        run: echo "Legacy CUPS prerelease publisher. Automatic publishing has been disabled; this workflow intentionally performs no release operation."
