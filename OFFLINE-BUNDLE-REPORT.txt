@@ -1,0 +1,7 @@
+Archive source: GitHub Release v1.0.5
+Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc
+APK count: 4
+APK SHA256 verification: PASS
+Installer shell syntax: PASS (2 scripts)
+Physical HP1010 print test: NOT VERIFIED
+Android/Mopria end-to-end test: NOT VERIFIED

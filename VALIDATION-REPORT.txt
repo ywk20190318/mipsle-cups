@@ -1,0 +1,1 @@
+Four APKs validated: APKv3 magic, SDK apk-tools metadata, target architecture, CUPS shared-library linkage, exported runtime symbols, split configuration and web document root, extracted payloads, dependencies, MIPS ELF, shell syntax and LuCI UI: PASS

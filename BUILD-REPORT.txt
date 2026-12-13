@@ -1,0 +1,6 @@
+Source commit: d1305f2186e952a62add6af73e03a7af7036ad13
+Build run: 49090770077
+Target: OpenWrt 25.12.5 / ramips-mt7621 / mipsel_24kc
+Package validation: PASS
+Physical HP LaserJet 1010 print test: NOT VERIFIED
+Android/Mopria end-to-end test: NOT VERIFIED
