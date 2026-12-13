@@ -24,7 +24,7 @@ jobs:
 
       - name: Download and verify the latest published packages
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -55,7 +55,7 @@ jobs:
           echo "APK count: $APK_COUNT" | tee -a bundle/OFFLINE-BUNDLE-REPORT.txt
           echo "Checksum validation: PASS" | tee -a bundle/OFFLINE-BUNDLE-REPORT.txt
 
-      - name: Create version-independent offline installer
+      - name: Create and validate offline installer archive
         shell: bash
         run: |
           set -euo pipefail
@@ -63,12 +63,110 @@ jobs:
           zip -j dist/cups-hp1010-offline.zip bundle/*
           test -s dist/cups-hp1010-offline.zip
 
-      - name: Upload offline installer to the matching release
+          python3 - dist/cups-hp1010-offline.zip <<'PY'
+          import hashlib
+          import sys
+          import zipfile
+
+          archive = sys.argv[1]
+          apk_names = {
+              "cups-2.2.12-r10.apk",
+              "ghostscript-10.08.0-r1.apk",
+              "hp1010-driver-1.0-r1.apk",
+              "luci-app-cups-1.0-r2.apk",
+          }
+          expected = apk_names | {
+              "install-cups.sh",
+              "SHA256SUMS",
+              "BUILD-REPORT.txt",
+              "VALIDATION-REPORT.txt",
+              "OFFLINE-BUNDLE-REPORT.txt",
+          }
+
+          with zipfile.ZipFile(archive) as zf:
+              bad_member = zf.testzip()
+              if bad_member:
+                  raise SystemExit(f"ZIP CRC check failed: {bad_member}")
+
+              names = zf.namelist()
+              if len(names) != len(set(names)):
+                  raise SystemExit("ZIP contains duplicate file names")
+              if set(names) != expected:
+                  missing = sorted(expected - set(names))
+                  extra = sorted(set(names) - expected)
+                  raise SystemExit(f"ZIP file list mismatch; missing={missing}, extra={extra}")
+
+              for name in expected:
+                  if zf.getinfo(name).file_size <= 0:
+                      raise SystemExit(f"ZIP contains an empty required file: {name}")
+
+              installer = zf.read("install-cups.sh")
+              if not installer.startswith(b"#!/bin/sh\n"):
+                  raise SystemExit("Installer is missing the expected /bin/sh shebang")
+
+              checksum_lines = zf.read("SHA256SUMS").decode("utf-8").splitlines()
+              checksums = {}
+              for line in checksum_lines:
+                  parts = line.strip().split(None, 1)
+                  if len(parts) != 2:
+                      raise SystemExit(f"Invalid SHA256SUMS line: {line!r}")
+                  checksums[parts[1].lstrip("*")] = parts[0].lower()
+
+              if set(checksums) != apk_names:
+                  raise SystemExit("SHA256SUMS does not contain exactly the four release APKs")
+
+              for name in sorted(apk_names):
+                  actual = hashlib.sha256(zf.read(name)).hexdigest()
+                  if actual != checksums[name]:
+                      raise SystemExit(f"Embedded APK checksum mismatch: {name}")
+                  print(f"{name}: OK")
+
+          print("ZIP CRC: PASS")
+          print(f"ZIP contents: PASS ({len(expected)} files)")
+          print("Embedded APK SHA256: PASS (4 APKs)")
+          PY
+
+          (
+            cd dist
+            sha256sum cups-hp1010-offline.zip > cups-hp1010-offline.zip.sha256
+            cat cups-hp1010-offline.zip.sha256
+          )
+
+      - name: Upload offline installer and checksum to the matching release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')"
-          gh release upload "$TAG" dist/cups-hp1010-offline.zip \
+          gh release upload "$TAG" \
+            dist/cups-hp1010-offline.zip \
+            dist/cups-hp1010-offline.zip.sha256 \
             --repo "$GITHUB_REPOSITORY" --clobber
+
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > dist/release.json
+          python3 - "$TAG" dist/cups-hp1010-offline.zip dist/cups-hp1010-offline.zip.sha256 dist/release.json <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+
+          tag, zip_path, checksum_path, release_path = sys.argv[1:]
+          release = json.load(open(release_path, encoding="utf-8"))
+          if release.get("tag_name") != tag or release.get("draft") or release.get("prerelease"):
+              raise SystemExit("Target release is not the expected published stable release")
+
+          assets = {asset["name"]: asset for asset in release.get("assets", [])}
+          for path in (zip_path, checksum_path):
+              name = os.path.basename(path)
+              if name not in assets:
+                  raise SystemExit(f"Uploaded release asset is missing: {name}")
+              asset = assets[name]
+              data = open(path, "rb").read()
+              digest = "sha256:" + hashlib.sha256(data).hexdigest()
+              if asset.get("size") != len(data):
+                  raise SystemExit(f"Uploaded asset size mismatch: {name}")
+              if asset.get("digest") != digest:
+                  raise SystemExit(f"Uploaded asset digest mismatch: {name}")
+              print(f"{name}: remote size and SHA256 verified")
+          PY
