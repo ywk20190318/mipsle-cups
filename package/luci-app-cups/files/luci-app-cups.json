@@ -1,0 +1,17 @@
+{
+	"admin/services/cups": {
+		"title": "打印机管理",
+		"order": 60,
+		"action": {
+			"type": "template",
+			"path": "cups/index"
+		}
+	},
+	"admin/services/cups/api": {
+		"action": {
+			"type": "function",
+			"module": "luci.controller.cups",
+			"function": "api"
+		}
+	}
+}

@@ -11,4 +11,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Automatic publishing disabled
-        run: echo "Legacy CUPS prerelease publisher. Automatic publishing has been disabled; this workflow intentionally performs no release operation."
+        run: echo "Automatic release publishing is disabled. No release action is performed."

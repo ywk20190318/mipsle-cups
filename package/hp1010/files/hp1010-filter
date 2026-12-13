@@ -1,0 +1,18 @@
+#!/bin/sh
+# CUPS filter interface: job-id user title copies options [file]
+set -eu
+GS="${GS:-/usr/bin/gs}"
+IN="${6:--}"
+if [ ! -x "$GS" ]; then
+	echo "hp1010-filter: Ghostscript not installed at $GS" >&2
+	exit 1
+fi
+if [ "$IN" = "-" ]; then
+	"$GS" -q -dBATCH -dNOPAUSE -dSAFER -dNOINTERPOLATE -dNOMEDIAATTRS \
+		-sDEVICE=pxlmono -r600 -sPAPERSIZE=a4 -sOutputFile=- - |
+		/usr/lib/cups/filter/pxl1010-inject
+else
+	"$GS" -q -dBATCH -dNOPAUSE -dSAFER -dNOINTERPOLATE -dNOMEDIAATTRS \
+		-sDEVICE=pxlmono -r600 -sPAPERSIZE=a4 -sOutputFile=- "$IN" |
+		/usr/lib/cups/filter/pxl1010-inject
+fi
