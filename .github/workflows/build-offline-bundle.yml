@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ".github/workflows/build-offline-bundle.yml"
+      - ".archive-v1.0.5"
   workflow_dispatch:
 
 permissions:
