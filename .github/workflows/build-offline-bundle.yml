@@ -1,10 +1,6 @@
 name: Archive fixed v1.0.5 packages into repository root
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".archive-v1.0.5"
   workflow_dispatch:
 
 permissions:
